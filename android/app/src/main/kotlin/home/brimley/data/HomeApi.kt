@@ -1,5 +1,6 @@
 package home.brimley.data
 
+import home.brimley.model.ChoresWeek
 import home.brimley.model.FridgeNote
 import home.brimley.model.FridgeNotes
 import home.brimley.model.MusicShelf
@@ -127,6 +128,38 @@ class HomeApi(private val baseUrl: String, private val token: String) {
 
     suspend fun claimBounty(row: Int) = withContext(Dispatchers.IO) {
         post("/api/jobs/bounty/claim", buildJsonObject { put("row", row) }.toString())
+    }
+
+    suspend fun chores(): ChoresWeek = withContext(Dispatchers.IO) {
+        client.newCall(request("/api/chores").get().build()).execute().use { res ->
+            val body = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(errorMessage(body) ?: "chores ${res.code}")
+            json.decodeFromString(ChoresWeek.serializer(), body)
+        }
+    }
+
+    // Each chores POST answers with the whole week, already updated.
+    private fun choresPost(path: String, body: String): ChoresWeek =
+        client.newCall(request("/api/chores/$path").post(body.toRequestBody(jsonType)).build()).execute().use { res ->
+            val text = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(errorMessage(text) ?: "chores ${res.code}")
+            json.decodeFromString(ChoresWeek.serializer(), text)
+        }
+
+    suspend fun setChoreDone(choreId: String, done: Boolean) = withContext(Dispatchers.IO) {
+        choresPost("done", buildJsonObject { put("choreId", choreId); put("done", done) }.toString())
+    }
+
+    suspend fun approveKidWeek(kid: String, code: String) = withContext(Dispatchers.IO) {
+        choresPost("approve", buildJsonObject { put("kid", kid); put("code", code) }.toString())
+    }
+
+    suspend fun claimChoreBounty(row: Int) = withContext(Dispatchers.IO) {
+        choresPost("claim", buildJsonObject { put("row", row) }.toString())
+    }
+
+    suspend fun approveBounty(row: Int, code: String) = withContext(Dispatchers.IO) {
+        choresPost("bounty-approve", buildJsonObject { put("row", row); put("code", code) }.toString())
     }
 
     suspend fun postNotePng(base64Png: String) = withContext(Dispatchers.IO) {

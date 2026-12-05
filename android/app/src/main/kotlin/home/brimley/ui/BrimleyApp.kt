@@ -34,6 +34,7 @@ sealed interface Screen {
     data class OpenMake(val make: home.brimley.model.Make) : Screen
     data object TvPair : Screen
     data object TvDebug : Screen
+    data class Chores(val person: String?) : Screen
 }
 
 @Composable
@@ -106,6 +107,7 @@ fun BrimleyApp(repository: TodayRepository, tv: TvController, podcasts: PodcastP
                         tvSetUp = tvState != TvState.NotPaired,
                         onControl = onControl,
                         onSetUpTv = { screen = Screen.TvPair },
+                        onOpenChores = { screen = Screen.Chores(it) },
                     )
                     if (pickingCrate) {
                         CratePicker(
@@ -139,6 +141,7 @@ fun BrimleyApp(repository: TodayRepository, tv: TvController, podcasts: PodcastP
                 onStarted = { screen = Screen.Home },
                 onSetUpTv = { screen = Screen.TvPair },
             )
+            is Screen.Chores -> ChoresScreen(repository, s.person, onHome = { repository.refreshSoon(); screen = Screen.Home })
             Screen.TvPair -> PairScreen(tv = tv, onDone = { screen = Screen.Home })
             Screen.TvDebug -> TvDebugScreen(catalog = state.today?.catalog.orEmpty(), tv = tv, repository = repository, onHome = { screen = Screen.Home }, onPair = { screen = Screen.TvPair })
             is Screen.Note -> NoteScreen(

@@ -40,6 +40,7 @@ import home.brimley.model.MusicShelf
 import home.brimley.model.Playing
 import home.brimley.model.Today
 import home.brimley.model.TodayJob
+import home.brimley.ui.cards.ChoresCard
 import home.brimley.ui.cards.JobsCard
 import home.brimley.ui.cards.MusicCard
 import home.brimley.ui.cards.TodayCard
@@ -77,6 +78,7 @@ fun HomeScreen(
     tvSetUp: Boolean,
     onControl: (String, String) -> Unit,
     onSetUpTv: () -> Unit,
+    onOpenChores: (String?) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().background(Paper)) {
         Band(today, error)
@@ -85,9 +87,10 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                // Jobs holds two kids' lists and gets most of the column; Today fits three events.
+                // Chores (everyone's week) gets most of the column; Today fits three events.
                 TodayCard(today.events, Modifier.weight(1f).fillMaxWidth())
-                JobsCard(
+                if (today.chores != null) ChoresCard(today.chores, onOpenChores, Modifier.weight(2.5f).fillMaxWidth())
+                else JobsCard(
                     blocks = today.jobs,
                     celebrateKid = celebrateKid,
                     onToggle = onToggleJob,
