@@ -89,6 +89,11 @@ export async function getKidWeeks(week: string): Promise<KidWeek[]> {
   return (data ?? []) as KidWeek[];
 }
 
+export async function getApprovedKidWeeks(sinceWeek: string): Promise<KidWeek[]> {
+  const { data } = await supabaseAdmin().from("kid_weeks").select("*").gte("week", sinceWeek).order("week");
+  return (data ?? []) as KidWeek[];
+}
+
 export async function setKidReady(week: string, kid: string, readyAt: string | null): Promise<void> {
   await supabaseAdmin().from("kid_weeks").upsert({ week, kid, ready_at: readyAt }, { onConflict: "week,kid" });
 }
