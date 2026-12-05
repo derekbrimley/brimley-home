@@ -40,6 +40,10 @@ Routes (all take `Authorization: Bearer <token>` from `HOME_API_TOKENS`):
 | `POST /api/cards/lunch` | `{ week_of, days }` the week's school lunch menu, from Zo |
 | `GET /api/notes?limit=12` | The Fridge's notes, newest first (drawings with their PNGs) |
 | `POST /api/notes` | `{ png }` or `{ text }` from the stylus note screen |
+| `GET /api/chores` | The week's chores for everyone (kids' days, grown-ups' due list, bounties) |
+| `POST /api/chores/done` | `{ choreId, done, date? }` tick or untick a chore |
+| `POST /api/chores/approve` | `{ kid, code? }` a parent okays a kid's finished week |
+| `POST /api/chores/claim`, `/bounty-approve` | `{ row, code? }` a kid claims a bounty; a parent okays it |
 | `GET /api/music` | Crate's crates with their current picks, as shelves |
 | `POST /api/music/play` | `{ uri }` start an album on the kitchen speaker through Crate |
 | `POST /api/music/control` | `{ action }` resume, pause, next, previous |

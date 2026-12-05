@@ -1,24 +1,26 @@
-// The master Google Sheet. Tabs: Watch, Listen, Jobs, Bounties, Makes, Services.
+// The master Google Sheet. Tabs: Watch, Listen, Chores, Jobs (legacy), Bounties, Makes, Services.
 // Parents fill the human columns; the app fills the rest.
 import { SHEETS_RW, googleGet, googlePut } from "./google";
 import type { Shelf } from "./types";
+import { parseChores, type ChoreRow } from "./chores";
 
 export interface WatchRow { row: number; title: string; shelf: Shelf | null; foundOn: string; link: string; }
 export interface ListenRow { row: number; title: string; feedUrl: string; }
 export interface JobRow { row: number; kid: string; title: string; days: number[]; } // 1=Mon..7=Sun
-export interface BountyRow { row: number; title: string; amountCents: number; status: "open" | "waiting" | "paid"; kid: string | null; }
+export interface BountyRow { row: number; title: string; amountCents: number; status: "open" | "waiting" | "approved" | "paid"; kid: string | null; }
 export interface MakeRow { row: number; title: string; who: string; link: string; imageUrl: string; }
 export interface SheetData {
   watch: WatchRow[];
   listen: ListenRow[];
   jobs: JobRow[];
+  chores: ChoreRow[];
   bounties: BountyRow[];
   makes: MakeRow[];
   services: string[];     // normalized ids: disneyplus, max, netflix, prime, ...
   fetchedAt: string;
 }
 
-export const TABS = ["Watch", "Listen", "Jobs", "Bounties", "Makes", "Services"] as const;
+export const TABS = ["Watch", "Listen", "Jobs", "Bounties", "Makes", "Services", "Chores"] as const;
 
 type Grid = string[][];
 
@@ -96,11 +98,12 @@ export function parseSheet(grids: Record<string, Grid>, fetchedAt = new Date().t
         row: i + 2,
         title: cell(r, 0),
         amountCents: parseAmountCents(cell(r, 1)),
-        status: (status.startsWith("paid") ? "paid" : status.startsWith("wait") || status.startsWith("done") ? "waiting" : "open") as BountyRow["status"],
+        status: (status.startsWith("paid") ? "paid" : status.startsWith("approv") || status.startsWith("ok") ? "approved" : status.startsWith("wait") || status.startsWith("done") ? "waiting" : "open") as BountyRow["status"],
         kid: cell(r, 3) || null,
       };
     })
     .filter((r) => r.title);
+  const chores = parseChores(grids["Chores"] ?? [], parseDays);
   const makes: MakeRow[] = body("Makes")
     .map((r, i) => ({ row: i + 2, title: cell(r, 0), who: cell(r, 1), link: cell(r, 2), imageUrl: cell(r, 3) }))
     .filter((r) => r.title);
@@ -109,13 +112,13 @@ export function parseSheet(grids: Record<string, Grid>, fetchedAt = new Date().t
   const services = (/^services?$/i.test(cell(serviceRows[0], 0)) ? serviceRows.slice(1) : serviceRows)
     .map((r) => normalizeService(cell(r, 0)))
     .filter(Boolean);
-  return { watch, listen, jobs, bounties, makes, services, fetchedAt };
+  return { watch, listen, jobs, chores, bounties, makes, services, fetchedAt };
 }
 
 export async function fetchSheet(): Promise<SheetData> {
   const id = process.env.GOOGLE_SHEET_ID;
   if (!id) throw new Error("GOOGLE_SHEET_ID is not set");
-  const ranges = TABS.map((t) => `ranges=${encodeURIComponent(`${t}!A1:F500`)}`).join("&");
+  const ranges = TABS.map((t) => `ranges=${encodeURIComponent(`${t}!A1:H500`)}`).join("&");
   const url = `https://sheets.googleapis.com/v4/spreadsheets/${id}/values:batchGet?${ranges}&majorDimension=ROWS`;
   const data = await googleGet<{ valueRanges: { range: string; values?: Grid }[] }>(url, SHEETS_RW);
   const grids: Record<string, Grid> = {};

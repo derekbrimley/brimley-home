@@ -21,7 +21,7 @@ export interface TodayBounty {
   row: number;            // row index in the Bounties tab (1-based, header excluded)
   title: string;
   amountCents: number;
-  status: "open" | "waiting" | "paid";
+  status: "open" | "waiting" | "approved" | "paid";
   kid: string | null;
 }
 
@@ -32,6 +32,68 @@ export interface JobsBlock {
   allDone: boolean;
   starsThisWeek: number;  // days this week (Mon..today) with all jobs done
   bounty: TodayBounty | null;
+}
+
+// ── chores (GET /api/chores; the overview rides on /api/today) ───────────────
+
+export interface ChoreItem {
+  id: string;             // "<who>|<title>" slug, same scheme as TodayJob.id
+  title: string;
+  kind: "daily" | "weekly" | "interval";
+  done: boolean;
+  doneOn: string | null;  // YYYY-MM-DD it was ticked this week (today, for a kid's daily)
+  due: string;            // YYYY-MM-DD
+  overdue: boolean;       // rolled over from an earlier week
+  day: string | null;     // "Sat", from the sheet's Day column
+  area: string;
+  notes: string | null;
+  freq: string;           // the sheet's "How often", as written
+}
+
+export interface ChoreDay { date: string; due: number; done: number; full: boolean; }
+
+export interface ChorePerson {
+  name: string;
+  kind: "kid" | "parent";
+  items: ChoreItem[];     // a kid: today's daily chores + the week's weekly ones; a grown-up: the week's tracked chores
+  reference: { title: string; freq: string; area: string; shared: boolean }[]; // grown-ups' daily list, not tracked
+  status: "working" | "ready" | "approved" | "done"; // ready = a kid's week is complete and waits for a parent
+  place: number | null;   // 1st, 2nd... among kids approved this week, by when they finished
+  days: ChoreDay[];       // a kid's Mon..Sun daily chores
+  daysComplete: number;
+  daysNeeded: number;
+  weeklyDone: number;
+  weeklyTotal: number;
+  done: number;
+  total: number;
+  readyAt: string | null;
+  bounties: TodayBounty[];
+}
+
+export interface ChoresWeek {
+  weekStart: string;
+  weekEnd: string;
+  today: string;
+  kidDaysNeeded: number;
+  people: ChorePerson[];
+}
+
+export interface ChoresOverviewPerson {
+  name: string;
+  kind: "kid" | "parent";
+  done: number;
+  total: number;
+  status: ChorePerson["status"];
+  place: number | null;
+  daysComplete: number;
+  daysNeeded: number;
+  overdue: number;
+  waitingBounties: number;
+}
+
+export interface ChoresOverview {
+  weekStart: string;
+  people: ChoresOverviewPerson[];
 }
 
 export interface CatalogItem {
@@ -134,7 +196,8 @@ export interface Today {
   weather: Weather | null;
   events: TodayEvent[];
   tomorrowFirst: TodayEvent | null;
-  jobs: JobsBlock[];
+  jobs: JobsBlock[];       // legacy: the kids' chores for today, for tablets on the old app
+  chores: ChoresOverview | null;
   cards: Card[];          // at most one note or drawing: the newest
   playing: Playing[];
   catalog: CatalogItem[];

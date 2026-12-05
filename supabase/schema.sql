@@ -72,3 +72,16 @@ ALTER TABLE public.bounty_claims ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.cards ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ledger ENABLE ROW LEVEL SECURITY;
 -- No policies: only the service role (the API) reads or writes.
+
+-- Chores (the sheet's Chores tab) tick into job_completions too; `by` is the token
+-- that ticked it. A kid's week: when it was complete, and the parent who approved it.
+ALTER TABLE public.job_completions ADD COLUMN IF NOT EXISTS by TEXT;
+CREATE TABLE IF NOT EXISTS public.kid_weeks (
+  week DATE NOT NULL,          -- the Monday
+  kid TEXT NOT NULL,
+  ready_at TIMESTAMPTZ,
+  approved_at TIMESTAMPTZ,
+  approved_by TEXT,
+  PRIMARY KEY (week, kid)
+);
+ALTER TABLE public.kid_weeks ENABLE ROW LEVEL SECURITY;
