@@ -7,6 +7,7 @@ import home.brimley.model.ShowEpisodes
 import home.brimley.model.Stories
 import home.brimley.model.StoryTrack
 import home.brimley.model.Today
+import home.brimley.model.ChoresWeek
 import home.brimley.model.TodayJob
 import home.brimley.model.toFridgeNote
 import kotlinx.coroutines.CoroutineScope
@@ -144,6 +145,14 @@ class TodayRepository(
             }
         }
     }
+
+    // Chores: the whole week, for the chores screen. Each call returns the updated week.
+    suspend fun chores(): Result<ChoresWeek> = runCatching { api.chores() }
+    suspend fun setChoreDone(id: String, done: Boolean): Result<ChoresWeek> = runCatching { api.setChoreDone(id, done) }
+    suspend fun approveKidWeek(kid: String, code: String): Result<ChoresWeek> = runCatching { api.approveKidWeek(kid, code) }
+    suspend fun claimChoreBounty(row: Int): Result<ChoresWeek> = runCatching { api.claimChoreBounty(row) }
+    suspend fun approveBounty(row: Int, code: String): Result<ChoresWeek> = runCatching { api.approveBounty(row, code) }
+    fun refreshSoon() { scope.launch { refresh() } }
 
     fun claimBounty(row: Int) {
         val today = _state.value.today ?: return

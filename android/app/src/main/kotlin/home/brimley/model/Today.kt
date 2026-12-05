@@ -37,6 +37,72 @@ data class JobsBlock(
     val bounty: TodayBounty? = null,
 )
 
+// Chores: the overview rides on /api/today; the whole week is GET /api/chores.
+@Serializable
+data class ChoreItem(
+    val id: String,
+    val title: String,
+    val kind: String,                 // "daily" | "weekly" | "interval"
+    val done: Boolean,
+    val doneOn: String? = null,
+    val due: String,
+    val overdue: Boolean = false,
+    val day: String? = null,          // "Sat"
+    val area: String = "",
+    val notes: String? = null,
+    val freq: String = "",
+)
+
+@Serializable
+data class ChoreDay(val date: String, val due: Int, val done: Int, val full: Boolean)
+
+@Serializable
+data class ChoreReference(val title: String, val freq: String = "", val area: String = "", val shared: Boolean = false)
+
+@Serializable
+data class ChorePerson(
+    val name: String,
+    val kind: String,                 // "kid" | "parent"
+    val items: List<ChoreItem> = emptyList(),
+    val reference: List<ChoreReference> = emptyList(),
+    val status: String,               // "working" | "ready" | "approved" | "done"
+    val place: Int? = null,
+    val days: List<ChoreDay> = emptyList(),
+    val daysComplete: Int = 0,
+    val daysNeeded: Int = 0,
+    val weeklyDone: Int = 0,
+    val weeklyTotal: Int = 0,
+    val done: Int = 0,
+    val total: Int = 0,
+    val bounties: List<TodayBounty> = emptyList(),
+)
+
+@Serializable
+data class ChoresWeek(
+    val weekStart: String,
+    val weekEnd: String,
+    val today: String,
+    val kidDaysNeeded: Int = 5,
+    val people: List<ChorePerson> = emptyList(),
+)
+
+@Serializable
+data class ChoresOverviewPerson(
+    val name: String,
+    val kind: String,
+    val done: Int = 0,
+    val total: Int = 0,
+    val status: String = "working",
+    val place: Int? = null,
+    val daysComplete: Int = 0,
+    val daysNeeded: Int = 0,
+    val overdue: Int = 0,
+    val waitingBounties: Int = 0,
+)
+
+@Serializable
+data class ChoresOverview(val weekStart: String, val people: List<ChoresOverviewPerson> = emptyList())
+
 @Serializable
 data class CatalogItem(
     val id: String,
@@ -129,7 +195,8 @@ data class Today(
     val weather: Weather? = null,
     val events: List<TodayEvent> = emptyList(),
     val tomorrowFirst: TodayEvent? = null,
-    val jobs: List<JobsBlock> = emptyList(),
+    val jobs: List<JobsBlock> = emptyList(),    // legacy; the home card now reads `chores`
+    val chores: ChoresOverview? = null,
     val cards: List<Card> = emptyList(),       // at most one note or drawing: the newest
     val playing: List<Playing> = emptyList(),
     val catalog: List<CatalogItem> = emptyList(),

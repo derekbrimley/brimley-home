@@ -233,3 +233,25 @@ private fun DrawScope.cloud(color: Color) {
     drawCircle(color, 16f, Offset(74f, 56f))
     drawRect(color, Offset(22f, 50f), Size(68f, 22f))
 }
+
+// A medal on a ribbon: 1st place solid with a star cut out, 2nd with two stars, and
+// a plain finisher's medal (place 0) with a check. For the chores week.
+@Composable
+fun MedalIllustration(place: Int, modifier: Modifier = Modifier, ink: Color = Ink, paper: Color = Paper) {
+    Canvas(modifier) {
+        inBox {
+            drawPath(Path().apply { moveTo(30f, 4f); lineTo(46f, 4f); lineTo(56f, 40f); lineTo(42f, 44f); close() }, ink)
+            drawPath(Path().apply { moveTo(70f, 4f); lineTo(54f, 4f); lineTo(44f, 40f); lineTo(58f, 44f); close() }, ink)
+            drawCircle(ink, radius = 30f, center = Offset(50f, 64f))
+            drawCircle(paper, radius = 24f, center = Offset(50f, 64f), style = Stroke(width = 3f))
+            when (place) {
+                1 -> drawPath(starPath(50f, 65f, 15f), paper)
+                2 -> { drawPath(starPath(41f, 65f, 9f), paper); drawPath(starPath(59f, 65f, 9f), paper) }
+                else -> drawPath(
+                    Path().apply { moveTo(38f, 64f); lineTo(47f, 73f); lineTo(63f, 55f) },
+                    paper, style = Stroke(width = 6f),
+                )
+            }
+        }
+    }
+}
