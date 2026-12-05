@@ -3,13 +3,14 @@ import { timingSafeEqual } from "crypto";
 import { authenticate } from "../../lib/auth";
 import { choreId } from "../../lib/chores";
 import { choreRows, household, loadChoresWeek } from "../../lib/choresLoad";
-import { approveKidWeek, markChore, recordBountyClaim, setKidReady, setSheetCache, unmarkChore } from "../../lib/queries";
+import { approveKidWeek, getApprovedKidWeeks, markChore, recordBountyClaim, setKidReady, setSheetCache, unmarkChore } from "../../lib/queries";
 import { subPath } from "../../lib/route";
 import { writeBountyStatus } from "../../lib/sheet";
 import { freshSheet } from "../../lib/today";
 import { addDays, localDateString, localWeekday } from "../../lib/time";
 
 // GET  /api/chores                  the week: everyone's chores, kids' days, bounties
+// GET  /api/chores/approved         kids' approved weeks from the last 4 weeks, with place (Zo's reward job)
 // POST /api/chores/done             { choreId, done, date? }  tick or untick
 // POST /api/chores/approve          { kid, code? }            a parent okays a kid's week
 // POST /api/chores/claim            { row }                   a kid's "I did it" on a bounty
@@ -25,6 +26,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const me = parents.find((p) => p.toLowerCase() === who.toLowerCase()) ?? null;
   const path = subPath(req.url, "/api/chores").join("/");
   const body = (req.body ?? {}) as Record<string, unknown>;
+
+  if (req.method === "GET" && path === "approved") {
+    const since = addDays(localDateString(new Date(), tz), -28);
+    const rows = await getApprovedKidWeeks(since);
+    const approved = rows.filter((r) => r.approved_at).map((r) => {
+      const ahead = rows.filter((o) => o.week === r.week && o.approved_at && o.ready_at && r.ready_at && o.ready_at < r.ready_at).length;
+      return { week: r.week, kid: r.kid, place: r.ready_at ? ahead + 1 : null, approvedAt: r.approved_at, approvedBy: r.approved_by };
+    });
+    return res.status(200).json({ approved });
+  }
 
   const sheet = await freshSheet();
   const send = async () => res.status(200).json({ ...(await loadChoresWeek(sheet)), me, isParent: me !== null });
