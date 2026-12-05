@@ -6,6 +6,8 @@ import { showEpisodes } from "./episodes";
 import { fetchKitchenPlaying } from "./crate";
 import { fetchHomeMovies } from "./homeMovies";
 import { buildJobsBlocks } from "./jobs";
+import { overview } from "./chores";
+import { choreRows, household, loadChoresWeek } from "./choresLoad";
 import { getCardRows, getCatalogRows, getCompletions, getSheetCache, getShowsWithEpisodes, setSheetCache, upsertCatalogRow } from "./queries";
 import { fetchSheet, serviceLabelFor, writeWatchResult, type SheetData } from "./sheet";
 import { addDays, localDateString, localWeekday, weekStart } from "./time";
@@ -138,7 +140,7 @@ export async function buildToday(now = new Date()): Promise<Today> {
   }
 
   const dayStart = new Date(`${date}T00:00:00`);
-  const [weather, eventsRaw, completions, cardRows, catalogRows, playing, withEpisodes, homeMovies] = await Promise.all([
+  const [weather, eventsRaw, completions, cardRows, catalogRows, playing, withEpisodes, homeMovies, choresWeek] = await Promise.all([
     settle("weather", process.env.HOME_LATLON ? fetchWeather(process.env.HOME_LATLON, tz) : Promise.resolve(null), warnings),
     settle("calendar", fetchEvents(isoAtLocal(date, "00:00", tz), isoAtLocal(addDays(date, 2), "00:00", tz)), warnings),
     settle("jobs", getCompletions(weekStart(date, weekday), date), warnings),
@@ -147,6 +149,7 @@ export async function buildToday(now = new Date()): Promise<Today> {
     fetchPlaying(warnings),
     settle("episodes", getShowsWithEpisodes(), warnings),
     settle("home movies", fetchHomeMovies(), warnings),
+    sheet ? settle("chores", loadChoresWeek(sheet, now), warnings) : Promise.resolve(null),
   ]);
   void dayStart;
 
@@ -162,7 +165,8 @@ export async function buildToday(now = new Date()): Promise<Today> {
     weather,
     events,
     tomorrowFirst,
-    jobs: sheet ? buildJobsBlocks(sheet.jobs, sheet.bounties, completions ?? new Set(), date, tz, now) : [],
+    jobs: sheet ? buildJobsBlocks(legacyJobs(sheet), sheet.bounties, completions ?? new Set(), date, tz, now) : [],
+    chores: choresWeek ? overview(choresWeek) : null,
     cards: cardRows ? activeCards(cardRows, now.toISOString()) : [],
     playing,
     catalog: catalogRows && sheet ? toCatalogItems(catalogRows, sheet.services, withEpisodes ?? undefined) : [],
@@ -170,6 +174,14 @@ export async function buildToday(now = new Date()): Promise<Today> {
     makes: sheet ? toMakes(sheet.makes) : [],
     warnings,
   };
+}
+
+// The old tablet app reads `jobs`: the kids' daily chores, and weekly ones on their day.
+function legacyJobs(sheet: SheetData) {
+  const kids = new Set(household().kids.map((k) => k.toLowerCase()));
+  return choreRows(sheet)
+    .filter((c) => kids.has(c.who.toLowerCase()) && (c.freq.kind === "daily" || c.days.length > 0))
+    .map((c) => ({ row: c.row, kid: c.who, title: c.title, days: c.freq.kind === "daily" ? [1, 2, 3, 4, 5, 6, 7] : c.days }));
 }
 
 // Google Calendar wants RFC3339 with an offset. Build "YYYY-MM-DDTHH:MM:00" in

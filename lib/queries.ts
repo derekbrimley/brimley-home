@@ -66,6 +66,37 @@ export async function setCompletion(date: string, jobId: string, done: boolean):
   else await db.from("job_completions").delete().eq("date", date).eq("job_id", jobId);
 }
 
+// ── chores (share job_completions: a kid's daily chore is ticked per date) ────
+
+export async function getChoreRows(fromDate: string): Promise<{ date: string; job_id: string }[]> {
+  const { data } = await supabaseAdmin().from("job_completions").select("date, job_id").gte("date", fromDate);
+  return (data ?? []) as { date: string; job_id: string }[];
+}
+
+export async function markChore(date: string, choreId: string, by: string | null): Promise<void> {
+  await supabaseAdmin().from("job_completions").upsert({ date, job_id: choreId, by }, { onConflict: "date,job_id" });
+}
+
+// Undo: a kid's daily chore for one date; anything else, every tick this week.
+export async function unmarkChore(choreId: string, from: string, to: string): Promise<void> {
+  await supabaseAdmin().from("job_completions").delete().eq("job_id", choreId).gte("date", from).lte("date", to);
+}
+
+export interface KidWeek { week: string; kid: string; ready_at: string | null; approved_at: string | null; approved_by: string | null; }
+
+export async function getKidWeeks(week: string): Promise<KidWeek[]> {
+  const { data } = await supabaseAdmin().from("kid_weeks").select("*").eq("week", week);
+  return (data ?? []) as KidWeek[];
+}
+
+export async function setKidReady(week: string, kid: string, readyAt: string | null): Promise<void> {
+  await supabaseAdmin().from("kid_weeks").upsert({ week, kid, ready_at: readyAt }, { onConflict: "week,kid" });
+}
+
+export async function approveKidWeek(week: string, kid: string, by: string): Promise<void> {
+  await supabaseAdmin().from("kid_weeks").upsert({ week, kid, approved_at: new Date().toISOString(), approved_by: by }, { onConflict: "week,kid" });
+}
+
 export async function recordBountyClaim(row: number, title: string, kid: string | null, amountCents: number): Promise<void> {
   await supabaseAdmin().from("bounty_claims").insert({ sheet_row: row, title, kid, amount_cents: amountCents });
 }

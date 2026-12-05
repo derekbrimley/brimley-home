@@ -50,7 +50,7 @@ export function buildJobsBlocks(
       doneCount,
       allDone,
       starsThisWeek: stars,
-      bounty: bounty ? { row: bounty.row, title: bounty.title, amountCents: bounty.amountCents, status: bounty.status, kid: bounty.kid } : null,
+      bounty: bounty ? { row: bounty.row, title: bounty.title, amountCents: bounty.amountCents, status: bounty.status === "approved" ? "waiting" : bounty.status, kid: bounty.kid } : null,
     };
   });
 }

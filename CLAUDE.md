@@ -69,6 +69,17 @@ summary). `/api/today` marks shows that have episodes (`hasEpisodes`); only thos
 open the show page. A show is looked up when it is first resolved, and again by
 the cron. The tablet remembers the last episode it started per show for "Next up".
 
+Chores (`lib/chores.ts`, the sheet's Chores tab) tick into `job_completions` (id
+`<who>|<title>` slugged, the old job id scheme). `GET /api/chores` is the full week for
+everyone; `/api/today` carries only `chores` (an overview) and the legacy `jobs` block
+built from the kids' Chores rows, for tablets still on the old app. A kid's week passes
+with 5 full days of daily chores plus every weekly one, then waits for a parent
+(`HOME_PARENT_CODE` on the tablet, or a grown-up's own token from `HOME_PERSON_TOKENS`);
+`kid_weeks` records when it was complete (1st/2nd place) and who approved it. Grown-ups'
+interval chores come due their interval after the last tick, staggered from
+`CHORES_EPOCH` when never done. The same API serves `public/chores.html`, the phone page
+at `/chores#<token>`.
+
 `lib/types.ts` and `android/.../model/Today.kt` are mirrors. Change both together.
 
 ## Environment

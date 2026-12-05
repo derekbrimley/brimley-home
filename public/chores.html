@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#E8E7E2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Chores">
+<title>Chores</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap">
+<style>
+  :root { --ink: #141413; --paper: #E8E7E2; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--paper); color: var(--ink); font-family: Fredoka, system-ui, sans-serif; font-size: 18px; }
+  body { padding: env(safe-area-inset-top) 0 calc(40px + env(safe-area-inset-bottom)); }
+  .band { background: var(--ink); color: var(--paper); padding: 18px 20px 16px; }
+  .band h1 { margin: 0; font-size: 28px; font-weight: 700; }
+  .band .sub { font-size: 16px; margin-top: 2px; }
+  main { max-width: 640px; margin: 0 auto; padding: 0 14px; }
+  .people { display: flex; gap: 8px; overflow-x: auto; padding: 14px 0 6px; }
+  .chip { flex: 0 0 auto; border: 3px solid var(--ink); border-radius: 999px; padding: 8px 14px; background: var(--paper); color: var(--ink); font: inherit; font-weight: 600; font-size: 17px; cursor: pointer; }
+  .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  .chip small { font-weight: 500; margin-left: 6px; }
+  .card { border: 4px solid var(--ink); border-radius: 22px; padding: 14px 16px; margin: 12px 0; }
+  .card.solid { background: var(--ink); color: var(--paper); }
+  h2 { font-size: 20px; margin: 18px 4px 4px; font-weight: 700; }
+  .row { display: flex; align-items: flex-start; gap: 14px; padding: 12px 2px; border-top: 2px solid var(--ink); }
+  .row:first-child { border-top: none; }
+  .box { flex: 0 0 auto; width: 34px; height: 34px; border: 3px solid var(--ink); border-radius: 10px; background: var(--paper); display: grid; place-items: center; cursor: pointer; padding: 0; }
+  .box.on { background: var(--ink); }
+  .box.on::after { content: ""; width: 14px; height: 8px; border: solid var(--paper); border-width: 0 0 4px 4px; transform: rotate(-45deg) translate(1px, -2px); }
+  .row .t { font-size: 18px; font-weight: 500; line-height: 1.25; }
+  .row.done .t { text-decoration: line-through; text-decoration-thickness: 2px; }
+  .row .m { font-size: 15px; margin-top: 3px; }
+  .tag { display: inline-block; border: 2px solid var(--ink); border-radius: 8px; padding: 0 6px; font-size: 13px; font-weight: 600; margin-right: 4px; }
+  .tag.solid { background: var(--ink); color: var(--paper); }
+  .notes { font-size: 15px; margin-top: 4px; font-style: italic; }
+  .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; font-size: 14px; font-weight: 600; }
+  .dot { width: 30px; height: 30px; margin: 4px auto 0; border: 3px solid currentColor; border-radius: 50%; }
+  .dot.full { background: currentColor; }
+  .dot.none { border-style: dashed; }
+  .dot.today { outline: 3px solid currentColor; outline-offset: 3px; }
+  .big { font-size: 22px; font-weight: 700; }
+  .btn { display: inline-block; margin-top: 12px; border: 3px solid currentColor; border-radius: 999px; padding: 10px 18px; font: inherit; font-weight: 700; background: transparent; color: inherit; cursor: pointer; }
+  .card.solid .btn { background: var(--paper); color: var(--ink); border-color: var(--paper); }
+  details summary { cursor: pointer; font-weight: 600; padding: 10px 4px; }
+  details li { padding: 4px 0; }
+  .empty { padding: 10px 2px; }
+  .err { border: 3px dashed var(--ink); border-radius: 14px; padding: 12px; margin: 14px 0; }
+  .busy { opacity: .5; pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="band"><h1>Chores</h1><div class="sub" id="sub">&nbsp;</div></div>
+<main id="app"></main>
+<script>
+const KEY = "brimley-chores-token";
+if (location.hash.length > 1) { localStorage.setItem(KEY, decodeURIComponent(location.hash.slice(1))); history.replaceState(null, "", location.pathname); }
+const token = localStorage.getItem(KEY);
+const app = document.getElementById("app");
+let week = null, sel = null;
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmt = (ymd, opts) => new Date(ymd + "T12:00:00").toLocaleDateString("en-US", opts);
+const ordinal = (n) => ["", "1st", "2nd", "3rd"][n] || `${n}th`;
+
+async function api(path, body) {
+  const r = await fetch(`/api/chores${path}`, {
+    method: body ? "POST" : "GET",
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+  return data;
+}
+
+async function load() {
+  if (!token) { app.innerHTML = `<div class="err">This page needs your personal link. Ask Derek for it.</div>`; return; }
+  try { week = await api(""); } catch (e) { app.innerHTML = `<div class="err">Couldn't load chores: ${esc(e.message)}</div>`; return; }
+  if (!sel || !week.people.some((p) => p.name === sel)) sel = week.me || week.people[0]?.name;
+  render();
+}
+
+async function act(path, body) {
+  app.classList.add("busy");
+  try { week = await api(path, body); render(); }
+  catch (e) { alert(e.message); }
+  finally { app.classList.remove("busy"); }
+}
+
+function render() {
+  document.getElementById("sub").textContent = `Week of ${fmt(week.weekStart, { month: "short", day: "numeric" })}`;
+  const chips = week.people.map((p) => {
+    const label = p.kind === "kid"
+      ? (p.status === "approved" ? `${p.place === 1 ? "🥇" : p.place === 2 ? "🥈" : "⭐"}` : p.status === "ready" ? "✓ check" : `${p.daysComplete}/${p.daysNeeded}d`)
+      : `${p.done}/${p.total}`;
+    return `<button class="chip" aria-pressed="${p.name === sel}" data-p="${esc(p.name)}">${esc(p.name)}<small>${esc(label)}</small></button>`;
+  }).join("");
+  const p = week.people.find((x) => x.name === sel);
+  app.innerHTML = `<div class="people">${chips}</div>${p ? (p.kind === "kid" ? kidView(p) : parentView(p)) : ""}`;
+  app.querySelectorAll("[data-p]").forEach((b) => b.onclick = () => { sel = b.dataset.p; render(); });
+  app.querySelectorAll("[data-tick]").forEach((b) => b.onclick = () => act("/done", { choreId: b.dataset.tick, done: b.dataset.on !== "1" }));
+  app.querySelectorAll("[data-approve]").forEach((b) => b.onclick = () => act("/approve", { kid: b.dataset.approve, code: askCode() }));
+  app.querySelectorAll("[data-bounty]").forEach((b) => b.onclick = () => act("/bounty-approve", { row: Number(b.dataset.bounty), code: askCode() }));
+}
+
+const askCode = () => (week.isParent ? undefined : prompt("Parent code") || "");
+
+function itemRow(i) {
+  const tags = [
+    i.overdue ? `<span class="tag solid">overdue</span>` : "",
+    i.day ? `<span class="tag">${esc(i.day)}</span>` : "",
+  ].join("");
+  const meta = [i.area, i.freq, i.kind === "interval" && !i.done ? `due ${fmt(i.due, { weekday: "short", month: "short", day: "numeric" })}` : ""].filter(Boolean).join(" · ");
+  return `<div class="row ${i.done ? "done" : ""}">
+    <button class="box ${i.done ? "on" : ""}" data-tick="${esc(i.id)}" data-on="${i.done ? 1 : 0}" aria-label="${i.done ? "Undo" : "Done"}: ${esc(i.title)}"></button>
+    <div><div class="t">${esc(i.title)}</div><div class="m">${tags}${esc(meta)}</div>${i.notes ? `<div class="notes">${esc(i.notes)}</div>` : ""}</div>
+  </div>`;
+}
+
+function parentView(p) {
+  const todo = p.items.filter((i) => !i.done), done = p.items.filter((i) => i.done);
+  const ref = p.reference.length ? `<details><summary>Every day — reference, not tracked (${p.reference.length})</summary><ul>${p.reference.map((r) => `<li>${esc(r.title)}${r.shared ? " <span class='tag'>both</span>" : ""}</li>`).join("")}</ul></details>` : "";
+  return `
+    <div class="card"><div class="big">${p.done} of ${p.total} done this week</div>${p.items.some((i) => i.overdue && !i.done) ? `<div>${p.items.filter((i) => i.overdue && !i.done).length} rolled over from before</div>` : ""}</div>
+    <h2>To do</h2><div class="card">${todo.length ? todo.map(itemRow).join("") : `<div class="empty">All done for the week. 🎉</div>`}</div>
+    ${done.length ? `<h2>Done</h2><div class="card">${done.map(itemRow).join("")}</div>` : ""}
+    ${ref}`;
+}
+
+function kidView(p) {
+  const todayIdx = p.days.findIndex((d) => d.date === week.today);
+  const days = p.days.map((d, i) => `<div>${["M", "T", "W", "T", "F", "S", "S"][i]}<div class="dot ${d.full ? "full" : ""} ${d.due === 0 ? "none" : ""} ${i === todayIdx ? "today" : ""}"></div></div>`).join("");
+  let status;
+  if (p.status === "approved") status = `<div class="card solid"><div class="big">${p.place ? `${p.place === 1 ? "🥇" : p.place === 2 ? "🥈" : "⭐"} ${ordinal(p.place)} place!` : "Week approved!"}</div><div>${esc(p.name)} finished the week.</div></div>`;
+  else if (p.status === "ready") status = `<div class="card solid"><div class="big">Ready for a grown-up to check</div><div>${p.daysComplete} days of daily chores and every weekly chore.</div><button class="btn" data-approve="${esc(p.name)}">Approve ${esc(p.name)}'s week</button></div>`;
+  else status = `<div class="card"><div class="big">${p.daysComplete} of ${p.daysNeeded} days</div><div>${p.weeklyDone} of ${p.weeklyTotal} weekly chores done</div></div>`;
+  const dailies = p.items.filter((i) => i.kind === "daily"), weeklies = p.items.filter((i) => i.kind !== "daily");
+  const bounties = p.bounties.length ? `<h2>Bounties</h2><div class="card">${p.bounties.map((b) => `
+    <div class="row"><div style="flex:1"><div class="t">${esc(b.title)} — $${(b.amountCents / 100).toFixed(b.amountCents % 100 ? 2 : 0)}</div>
+    <div class="m">${b.status === "open" ? "open" : b.status === "waiting" ? "says it's done" : "approved — pay by hand"}</div>
+    ${b.status === "waiting" ? `<button class="btn" data-bounty="${b.row}">Approve</button>` : ""}</div></div>`).join("")}</div>` : "";
+  return `
+    ${status}
+    <div class="card"><div class="days">${days}</div></div>
+    <h2>Today</h2><div class="card">${dailies.length ? dailies.map(itemRow).join("") : `<div class="empty">Nothing today.</div>`}</div>
+    ${weeklies.length ? `<h2>This week</h2><div class="card">${weeklies.map(itemRow).join("")}</div>` : ""}
+    ${bounties}`;
+}
+
+load();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+</script>
+</body>
+</html>

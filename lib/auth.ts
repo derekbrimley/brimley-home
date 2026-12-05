@@ -1,5 +1,6 @@
 // Bearer-token auth. HOME_API_TOKENS is "name:secret,name:secret". Returns the
-// token's name ("tablet", "zo") or null.
+// token's name ("tablet", "zo") or null. HOME_PERSON_TOKENS, same format, holds the
+// grown-ups' own links to the chores page ("derek", "ali": names from HOME_PARENTS).
 import { timingSafeEqual } from "crypto";
 
 export function parseTokens(env: string | undefined): Map<string, string> {
@@ -23,7 +24,7 @@ function safeEqual(a: string, b: string): boolean {
 
 export function authenticate(
   authHeader: string | undefined,
-  tokens: Map<string, string> = parseTokens(process.env.HOME_API_TOKENS)
+  tokens: Map<string, string> = parseTokens(`${process.env.HOME_API_TOKENS ?? ""},${process.env.HOME_PERSON_TOKENS ?? ""}`)
 ): string | null {
   if (!authHeader?.startsWith("Bearer ")) return null;
   const presented = authHeader.slice(7).trim();
