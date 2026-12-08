@@ -8,6 +8,8 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import home.brimley.ui.BrimleyApp
@@ -38,7 +40,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        (application as BrimleyApplication).spotify.activity = WeakReference(this)
+        val spotify = (application as BrimleyApplication).spotify
+        spotify.activity = WeakReference(this)
+        // Coming back to the dashboard wakes the tablet's Spotify, so it's on
+        // the device list before anyone taps an album or the picker.
+        lifecycleScope.launch { spotify.wake() }
         allowSpotifyInLockTask()
         val am = getSystemService(ACTIVITY_SERVICE) as ActivityManager
         if (am.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE) {

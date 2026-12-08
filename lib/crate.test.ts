@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { noDeviceMessage, pickCrate, pickHomeCrate, pickDevice, toPlaying, toShelves } from "./crate";
+import { noDeviceMessage, pickCrate, pickHomeCrate, pickDevice, toMusicDevices, toPlaying, toShelves } from "./crate";
 
 describe("toPlaying", () => {
   it("prefers the album over the track for the title", () => {
@@ -7,8 +7,15 @@ describe("toPlaying", () => {
       playing: { uri: "spotify:track:1", name: "California", artist: "Joni Mitchell", image_url: "t.jpg", duration: 228000, position: 134000, paused: false,
         album: { id: "a", name: "Blue", artist: "Joni Mitchell", image_url: "a.jpg", uri: "spotify:album:a" } },
       device: { id: "d", name: "Kitchen", type: "Speaker", volume_percent: 40 },
-    });
-    expect(p).toEqual({ target: "kitchen", title: "Blue", subtitle: "Joni Mitchell · California", imageUrl: "a.jpg", isPlaying: true, positionMs: 134000, durationMs: 228000 });
+    }, "kitchen");
+    expect(p).toEqual({ target: "kitchen", title: "Blue", subtitle: "Joni Mitchell · California", imageUrl: "a.jpg", isPlaying: true, positionMs: 134000, durationMs: 228000, device: "Kitchen", here: true });
+  });
+  it("names a device that isn't the tablet", () => {
+    const p = toPlaying({
+      playing: { uri: "spotify:track:1", name: "California", artist: "Joni Mitchell", image_url: null, duration: 1, position: 0, paused: true, album: null },
+      device: { id: "d", name: "Living Room TV", type: "CastVideo", volume_percent: null },
+    }, "DC-1");
+    expect(p).toMatchObject({ device: "Living Room TV", here: false });
   });
   it("returns null when nothing is playing", () => {
     expect(toPlaying({ playing: null, device: null })).toBeNull();
@@ -64,8 +71,11 @@ describe("pickDevice", () => {
     expect(pickDevice(devices, "kitchen")?.id).toBe("k");
     expect(pickDevice(devices, undefined)).toBeNull();
   });
-  it("falls back to the active real device", () => {
-    expect(pickDevice([devices[1], { ...devices[2], is_active: true }], "garage")?.id).toBe("p");
+  it("doesn't fall back to another device when the named one is asleep", () => {
+    expect(pickDevice([devices[2], { ...devices[2], id: "l", is_active: true }], "kitchen")).toBeNull();
+  });
+  it("uses the active real device when no name is set", () => {
+    expect(pickDevice([devices[1], { ...devices[2], is_active: true }], undefined)?.id).toBe("p");
   });
 });
 
@@ -79,5 +89,16 @@ describe("noDeviceMessage", () => {
   });
   it("says so when Spotify sees nothing", () => {
     expect(noDeviceMessage([])).toBe("The kitchen speaker isn't on (Spotify sees no devices)");
+  });
+});
+
+describe("toMusicDevices", () => {
+  it("drops web players, marks the tablet and lists it first", () => {
+    const list = toMusicDevices([
+      { id: "m", name: "Derek's MacBook", type: "Computer", is_active: true },
+      { id: "w", name: "Web Player (Chrome)", type: "Computer", is_active: false },
+      { id: "t", name: "DC-1", type: "Tablet", is_active: false },
+    ], "dc-1");
+    expect(list.map((d) => [d.id, d.here, d.isActive])).toEqual([["t", true, false], ["m", false, true]]);
   });
 });

@@ -1,6 +1,6 @@
 // Music comes from Crate, through a household token (read + play). Shapes here
 // mirror Crate's api/spotify/[[...path]].ts and api/crates/index.ts (?shelves=n).
-import type { Playing } from "./types";
+import type { MusicDevice, Playing } from "./types";
 
 export interface CrateShelf {
   id: string;
@@ -61,9 +61,15 @@ async function crate<T>(path: string, init: RequestInit = {}, timeoutMs = 9000):
   }
 }
 
-export function toPlaying(state: CrateState): Playing | null {
+// Whether a device is the tablet: its name holds KITCHEN_DEVICE_NAME.
+export function isKitchenDevice(name: string | null | undefined, wantedName = process.env.KITCHEN_DEVICE_NAME): boolean {
+  return !!name && !!wantedName && name.toLowerCase().includes(wantedName.toLowerCase());
+}
+
+export function toPlaying(state: CrateState, wantedName = process.env.KITCHEN_DEVICE_NAME): Playing | null {
   const p = state.playing;
   if (!p) return null;
+  const device = state.device?.name ?? null;
   return {
     target: "kitchen",
     title: p.album?.name ?? p.name,
@@ -72,6 +78,8 @@ export function toPlaying(state: CrateState): Playing | null {
     isPlaying: !p.paused,
     positionMs: p.position,
     durationMs: p.duration,
+    device,
+    here: isKitchenDevice(device, wantedName),
   };
 }
 
@@ -125,14 +133,13 @@ export function pickHomeCrate(shelves: CrateShelf[], chosen: string | undefined,
 }
 
 // The kitchen speaker is found by name (KITCHEN_DEVICE_NAME, substring match,
-// case-insensitive). Falls back to whatever device is active.
+// case-insensitive). With a name set and the tablet asleep, nothing is picked,
+// so the tablet wakes its Spotify app and retries rather than the album
+// landing on a laptop or Chromecast that happens to be active. Without a name,
+// whatever device is active (or the only one) is used.
 export function pickDevice(devices: CrateDevice[], wantedName: string | undefined): CrateDevice | null {
   const real = devices.filter((d) => !/web player/i.test(d.name));
-  if (wantedName) {
-    const w = wantedName.toLowerCase();
-    const hit = real.find((d) => d.name.toLowerCase().includes(w));
-    if (hit) return hit;
-  }
+  if (wantedName) return real.find((d) => isKitchenDevice(d.name, wantedName)) ?? null;
   return real.find((d) => d.is_active) ?? (real.length === 1 ? real[0] : null);
 }
 
@@ -155,4 +162,23 @@ export type ControlAction = "resume" | "pause" | "next" | "previous";
 
 export async function controlKitchen(action: ControlAction): Promise<void> {
   await crate<void>("/spotify/control", { method: "PUT", body: JSON.stringify({ action }) }, 8000);
+}
+
+// Every device Spotify can see right now, for the "playing on" picker. Browser
+// web players are left out, as everywhere else. The tablet comes first.
+export function toMusicDevices(devices: CrateDevice[], wantedName = process.env.KITCHEN_DEVICE_NAME): MusicDevice[] {
+  return devices
+    .filter((d) => !/web player/i.test(d.name))
+    .map((d) => ({ id: d.id, name: d.name, type: d.type, isActive: d.is_active, here: isKitchenDevice(d.name, wantedName) }))
+    .sort((a, b) => Number(b.here) - Number(a.here));
+}
+
+export async function fetchMusicDevices(): Promise<MusicDevice[]> {
+  const { devices } = await crate<{ devices: CrateDevice[] }>("/spotify/devices", {}, 6000);
+  return toMusicDevices(devices);
+}
+
+// Moves what's playing to another device, same track and position.
+export async function moveMusic(deviceId: string): Promise<void> {
+  await crate<void>("/spotify/transfer", { method: "PUT", body: JSON.stringify({ device_id: deviceId }) }, 8000);
 }

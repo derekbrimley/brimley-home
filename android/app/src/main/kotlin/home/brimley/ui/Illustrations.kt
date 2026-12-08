@@ -90,6 +90,22 @@ fun TvIllustration(modifier: Modifier = Modifier, ink: Color = Ink, paper: Color
     }
 }
 
+// A bookshelf speaker: a tall box with a tweeter and a big woofer cut out,
+// for the "where is it playing" picker.
+@Composable
+fun SpeakerIllustration(modifier: Modifier = Modifier, ink: Color = Ink, paper: Color = Paper) {
+    Canvas(modifier) {
+        inBox {
+            drawRoundRect(ink, topLeft = Offset(22f, 6f), size = Size(56f, 88f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(8f))
+            drawCircle(paper, radius = 9f, center = Offset(50f, 26f))
+            drawCircle(ink, radius = 4f, center = Offset(50f, 26f))
+            drawCircle(paper, radius = 20f, center = Offset(50f, 64f))
+            drawCircle(ink, radius = 14f, center = Offset(50f, 64f))
+            drawCircle(paper, radius = 5f, center = Offset(50f, 64f))
+        }
+    }
+}
+
 // The Yoto player: a rounded box with two knobs on top, a card standing in
 // its slot, and a pixel smile on the screen.
 @Composable
