@@ -151,6 +151,19 @@ data class Playing(
     val isPlaying: Boolean = false,
     val positionMs: Long? = null,
     val durationMs: Long? = null,
+    // Spotify only: the Connect device it's on, and whether that's this tablet.
+    val device: String? = null,
+    val here: Boolean = false,
+)
+
+// A Spotify Connect device the music can move to (GET /api/music/devices).
+@Serializable
+data class MusicDevice(
+    val id: String,
+    val name: String,
+    val type: String = "",
+    val isActive: Boolean = false,
+    val here: Boolean = false,
 )
 
 @Serializable

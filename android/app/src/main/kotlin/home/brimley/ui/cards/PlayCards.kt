@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import home.brimley.model.MusicDevice
 import home.brimley.model.MusicItem
 import home.brimley.model.MusicShelf
 import home.brimley.model.Playing
@@ -47,11 +49,13 @@ import home.brimley.ui.InkButton
 import home.brimley.ui.InkCard
 import home.brimley.ui.Pill
 import home.brimley.ui.RecordIllustration
+import home.brimley.ui.SpeakerIllustration
 import home.brimley.ui.TvIllustration
 import home.brimley.ui.YotoIllustration
 import home.brimley.ui.theme.Ink
 import home.brimley.ui.theme.Paper
 import home.brimley.ui.theme.PaperBright
+import home.brimley.ui.theme.PillShape
 import home.brimley.ui.theme.Rules
 import home.brimley.ui.theme.TileShape
 
@@ -70,27 +74,27 @@ fun MusicCard(
     onPlay: (MusicItem) -> Unit,
     onControl: (target: String, action: String) -> Unit,
     onPickCrate: () -> Unit,
+    onPickDevice: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val now = playing.firstOrNull { it.target == "kitchen" || it.target == "podcast" }
     InkCard(modifier) {
-        // The title is the crate picker: tap the name to show a different crate.
-        Row(
-            Modifier.heightIn(min = 64.dp).clickable(onClick = onPickCrate),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                crate?.name?.takeIf { it.isNotBlank() } ?: "Music",
-                style = MaterialTheme.typography.titleLarge, color = Ink,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
-            )
-            Spacer(Modifier.width(10.dp))
-            DownTriangle(Modifier.size(18.dp, 12.dp))
-            Text(
-                if (now == null) "kitchen quiet" else "kitchen speaker",
-                style = MaterialTheme.typography.labelMedium, color = Ink,
-                modifier = Modifier.padding(start = 14.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // The title is the crate picker: tap the name to show a different crate.
+            Row(
+                Modifier.weight(1f, fill = false).heightIn(min = 64.dp).clickable(onClick = onPickCrate),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    crate?.name?.takeIf { it.isNotBlank() } ?: "Music",
+                    style = MaterialTheme.typography.titleLarge, color = Ink,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(Modifier.width(10.dp))
+                DownTriangle(Modifier.size(18.dp, 12.dp))
+            }
+            Spacer(Modifier.width(14.dp))
+            WhereLabel(now, onPickDevice)
         }
         Spacer(Modifier.height(12.dp))
         if (now != null) {
@@ -134,6 +138,102 @@ fun MusicCard(
 private fun DownTriangle(modifier: Modifier) {
     Canvas(modifier) {
         drawPath(Path().apply { moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width / 2, size.height); close() }, Ink)
+    }
+}
+
+// Where the music is: "kitchen speaker" when it's on this tablet, the device's
+// name when it's somewhere else. Spotify music gets an outline and a triangle:
+// tap it to move the music (DevicePicker).
+@Composable
+private fun WhereLabel(now: Playing?, onPickDevice: () -> Unit) {
+    val spotify = now?.target == "kitchen"
+    val text = when {
+        now == null -> "kitchen quiet"
+        !spotify || now.here || now.device == null -> "kitchen speaker"
+        else -> "on ${now.device}"
+    }
+    if (!spotify) {
+        Text(text, style = MaterialTheme.typography.labelMedium, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        return
+    }
+    Row(
+        Modifier
+            .widthIn(max = 280.dp)
+            .heightIn(min = 64.dp)
+            .clickable(onClick = onPickDevice),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier
+                .clip(PillShape)
+                .border(BorderStroke(Rules.thin, Ink), PillShape)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text, style = MaterialTheme.typography.labelMedium, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Spacer(Modifier.width(8.dp))
+            DownTriangle(Modifier.size(12.dp, 8.dp))
+        }
+    }
+}
+
+// Every place Spotify can play right now, as big rows to tap. The one playing
+// is filled in. `devices` is null while they load. Spotify only lists apps
+// that are open, and Cast speakers mostly while they're already playing, so
+// the foot of the list says so.
+@Composable
+fun DevicePicker(
+    devices: List<MusicDevice>?,
+    error: String?,
+    moving: String?,
+    currentName: String?,
+    onChoose: (MusicDevice) -> Unit,
+    onClose: () -> Unit,
+) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        InkCard(Modifier.fillMaxWidth(0.5f).fillMaxHeight(0.86f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SpeakerIllustration(Modifier.size(56.dp))
+                Spacer(Modifier.width(14.dp))
+                Text("Play it where?", style = MaterialTheme.typography.headlineMedium, color = Ink, modifier = Modifier.weight(1f))
+                InkButton("Done", onClick = onClose, filled = false, modifier = Modifier.height(64.dp))
+            }
+            Spacer(Modifier.height(16.dp))
+            error?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = Ink, maxLines = 3, modifier = Modifier.padding(bottom = 12.dp)) }
+            when {
+                devices == null && error == null -> Quiet("Looking for speakers…")
+                devices == null -> Unit
+                devices.isEmpty() -> Quiet("Spotify can't see anywhere to play. Open Spotify on a speaker or computer and try again.")
+                else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(devices, key = { it.id }) { d ->
+                        val on = d.name == currentName
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 72.dp)
+                                .clip(TileShape)
+                                .background(if (on) Ink else Paper)
+                                .border(BorderStroke(if (moving == d.id) Rules.card else Rules.thin, Ink), TileShape)
+                                .clickable(enabled = moving == null) { onChoose(d) }
+                                .padding(horizontal = 22.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Text(
+                                when { moving == d.id -> "Moving to ${d.name}…"; d.here -> "Here (${d.name})"; else -> d.name },
+                                style = MaterialTheme.typography.titleLarge, color = if (on) Paper else Ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+            if (devices != null) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Not here? Open Spotify on it first. A Chromecast only shows up while it's playing.",
+                    style = MaterialTheme.typography.bodySmall, color = Ink,
+                )
+            }
+        }
     }
 }
 

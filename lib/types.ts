@@ -149,6 +149,19 @@ export interface Playing {
   isPlaying: boolean;
   positionMs: number | null;
   durationMs: number | null;
+  // Spotify only: the Connect device it's playing on, and whether that's the
+  // tablet itself (KITCHEN_DEVICE_NAME). Absent for the TV and Yoto.
+  device?: string | null;
+  here?: boolean;
+}
+
+// A Spotify Connect device the music can move to (GET /api/music/devices).
+export interface MusicDevice {
+  id: string;
+  name: string;
+  type: string;
+  isActive: boolean;
+  here: boolean;          // the tablet's own Spotify app
 }
 
 export interface Weather {

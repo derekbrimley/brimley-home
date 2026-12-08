@@ -1,6 +1,7 @@
 package home.brimley.data
 
 import home.brimley.model.FridgeNote
+import home.brimley.model.MusicDevice
 import home.brimley.model.MusicShelf
 import home.brimley.model.Playing
 import home.brimley.model.ShowEpisodes
@@ -65,6 +66,9 @@ class TodayRepository(
             while (isActive) {
                 refresh()
                 refreshCrateIfStale()
+                // Keep the tablet's Spotify on Spotify's device list while the
+                // dashboard is up. A no-op while the app is still connected.
+                waker?.wake()
                 delay(intervalMs)
             }
         }
@@ -177,6 +181,35 @@ class TodayRepository(
         waker?.wake()
         retryWhileSpeakerOff { api.playMusic(uri) }
         refresh()
+    }
+
+    // Every place Spotify can play right now, for the "playing on" picker.
+    // Wakes the tablet's Spotify first, and looks again for a few seconds if
+    // it hasn't shown up yet, so "here" is almost always on the list.
+    suspend fun musicDevices(): Result<List<MusicDevice>> = runCatching {
+        if (!api.isConfigured) return@runCatching emptyList()
+        waker?.wake()
+        var devices = api.musicDevices()
+        repeat(3) {
+            if (waker == null || devices.any { it.here }) return@runCatching devices
+            delay(1_500)
+            devices = api.musicDevices()
+        }
+        devices
+    }
+
+    // Move what's playing to another device, same song, same spot. The label
+    // switches at once; the next refresh confirms it.
+    suspend fun moveMusic(device: MusicDevice): Result<Unit> = runCatching {
+        if (device.here) waker?.wake()
+        retryWhileSpeakerOff { api.moveMusic(device.id) }
+        _state.update { s ->
+            val today = s.today ?: return@update s
+            s.copy(today = today.copy(playing = today.playing.map { p ->
+                if (p.target == "kitchen") p.copy(device = device.name, here = device.here, isPlaying = true) else p
+            }))
+        }
+        scope.launch { delay(1_800); refresh() }
     }
 
     fun controlMusic(action: String) {

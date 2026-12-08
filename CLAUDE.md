@@ -48,7 +48,11 @@ sheet cache (`kv` table, refreshed when older than 10 minutes), Google Calendar,
 comes separately from `GET /api/music/crate` (`?crate=` the tablet's pick, else `HOME_CRATE`, else the
 first crate), fetched hourly so the covers don't reshuffle under a finger. Tapping the card's title
 opens a list of every crate; the pick is kept on the tablet (`data/CrateChoice.kt`) until changed. Every source is wrapped so one
-failure only adds a line to `warnings`. Yoto commands go out over MQTT from `api/yoto`, one
+failure only adds a line to `warnings`. Albums tapped on the tablet start only on the
+tablet's own Spotify (`KITCHEN_DEVICE_NAME`), which the tablet wakes on resume, every
+minute and before each play. The Music card says where Spotify is playing (`Playing.device`,
+`here`); tapping that opens a picker (`GET /api/music/devices`, `POST /api/music/move`,
+Crate's `/spotify/transfer`) that moves it, same song and spot. Yoto commands go out over MQTT from `api/yoto`, one
 short session each; Yoto's rotating refresh token lives in `kv.yoto_auth`.
 Zo's Monday lunch menu (`POST /api/cards/lunch`) gets each day's photo from the district's
 menu page (`lib/lunchPhotos.ts`, matched by dish name; no match, no photo).

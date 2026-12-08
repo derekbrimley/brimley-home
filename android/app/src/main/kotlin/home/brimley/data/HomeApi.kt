@@ -3,6 +3,7 @@ package home.brimley.data
 import home.brimley.model.ChoresWeek
 import home.brimley.model.FridgeNote
 import home.brimley.model.FridgeNotes
+import home.brimley.model.MusicDevice
 import home.brimley.model.MusicShelf
 import home.brimley.model.Playing
 import home.brimley.model.ShowEpisodes
@@ -87,6 +88,18 @@ class HomeApi(private val baseUrl: String, private val token: String) {
 
     suspend fun controlMusic(action: String) = withContext(Dispatchers.IO) {
         post("/api/music/control", buildJsonObject { put("action", action) }.toString())
+    }
+
+    suspend fun musicDevices(): List<MusicDevice> = withContext(Dispatchers.IO) {
+        client.newCall(request("/api/music/devices").get().build()).execute().use { res ->
+            val body = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(errorMessage(body) ?: "devices ${res.code}")
+            json.decodeFromString(DevicesResponse.serializer(), body).devices
+        }
+    }
+
+    suspend fun moveMusic(deviceId: String) = withContext(Dispatchers.IO) {
+        post("/api/music/move", buildJsonObject { put("deviceId", deviceId) }.toString())
     }
 
     suspend fun stories(): Stories = withContext(Dispatchers.IO) {
@@ -180,6 +193,9 @@ class HomeApi(private val baseUrl: String, private val token: String) {
 
 @Serializable
 private data class ShelvesResponse(val shelves: List<MusicShelf>)
+
+@Serializable
+private data class DevicesResponse(val devices: List<MusicDevice>)
 
 @Serializable
 private data class CrateResponse(val crate: MusicShelf? = null)
