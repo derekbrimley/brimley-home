@@ -70,7 +70,9 @@ open the show page. A show is looked up when it is first resolved, and again by
 the cron. The tablet remembers the last episode it started per show for "Next up".
 
 Chores (`lib/chores.ts`, the sheet's Chores tab) tick into `job_completions` (id
-`<who>|<title>` slugged, the old job id scheme). `GET /api/chores` is the full week for
+`<who>|<title>` slugged, the old job id scheme). Because the id is the title, a chore renamed in the
+sheet has its ticks moved to the new id when the sheet cache refreshes (`choreRenames`:
+same person on the same row, or that person's only change of that frequency). `GET /api/chores` is the full week for
 everyone; `/api/today` carries only `chores` (an overview) and the legacy `jobs` block
 built from the kids' Chores rows, for tablets still on the old app. A kid's week passes
 with 5 full days of daily chores plus every weekly one, then waits for a parent

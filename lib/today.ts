@@ -6,9 +6,9 @@ import { showEpisodes } from "./episodes";
 import { fetchKitchenPlaying } from "./crate";
 import { fetchHomeMovies } from "./homeMovies";
 import { buildJobsBlocks } from "./jobs";
-import { overview } from "./chores";
+import { choreRenames, overview } from "./chores";
 import { choreRows, household, loadChoresWeek } from "./choresLoad";
-import { getCardRows, getCatalogRows, getCompletions, getSheetCache, getShowsWithEpisodes, setSheetCache, upsertCatalogRow } from "./queries";
+import { getCardRows, getCatalogRows, getCompletions, getSheetCache, getShowsWithEpisodes, renameChoreTicks, setSheetCache, upsertCatalogRow } from "./queries";
 import { fetchSheet, serviceLabelFor, writeWatchResult, type SheetData } from "./sheet";
 import { addDays, localDateString, localWeekday, weekStart } from "./time";
 import type { Playing, Today, TodayEvent } from "./types";
@@ -36,6 +36,11 @@ export async function freshSheet(force = false): Promise<SheetData> {
   if (!force && cached && Date.now() - Date.parse(cached.fetchedAt) < SHEET_STALE_MS) return cached;
   try {
     const live = await fetchSheet();
+    // Carry ticks over to chores renamed since the last read, before the cache
+    // forgets the old names. If that fails, keep the old cache and try next time.
+    if (cached?.chores?.length && live.chores?.length) {
+      for (const r of choreRenames(cached.chores, live.chores)) await renameChoreTicks(r.from, r.to);
+    }
     await setSheetCache(live);
     return live;
   } catch (e) {
