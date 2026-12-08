@@ -58,11 +58,11 @@ describe("lunch photos", () => {
 });
 
 describe("lunchCard", () => {
-  it("shows only on that Monday, in the home timezone", () => {
+  it("shows Monday through Friday, in the home timezone", () => {
     const card = lunchCard(parseLunchWeek(week) as LunchWeek, "America/Denver");
     expect(card.kind).toBe("lunch_menu");
     expect(card.show_from).toBe("2026-10-12T06:00:00.000Z");
-    expect(card.show_until).toBe("2026-10-13T05:59:59.000Z");
+    expect(card.show_until).toBe("2026-10-17T05:59:59.000Z");
   });
 });
 
