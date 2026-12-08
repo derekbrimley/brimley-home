@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildChoresWeek, choreId, nextDue, parseChores, parseFreq, parseMonths, type ChoreRow } from "./chores";
+import { buildChoresWeek, choreId, choreRenames, nextDue, parseChores, parseFreq, parseMonths, type ChoreRow } from "./chores";
 import { parseDays } from "./sheet";
 
 const grid = [
@@ -123,5 +123,59 @@ describe("kids", () => {
     });
     expect(w.people.map((p) => [p.name, p.status, p.place])).toEqual([["Sylvie", "approved", 2], ["Holland", "approved", 1]]);
     expect(w.people[1].bounties[0].title).toBe("Rake");
+  });
+});
+
+describe("renames", () => {
+  const sheet = (rowsIn: string[][]) => parseChores([grid[0], ...rowsIn], parseDays);
+  const before = sheet([
+    ["Sylvie", "Tidy room", "daily"],
+    ["Sylvie", "Clear dinner", "daily"],
+    ["Holland", "Tidy room", "daily"],
+    ["Holland", "Clear dinner", "daily"],
+  ]);
+
+  it("carries ticks to a chore renamed on the same row", () => {
+    const after = sheet([
+      ["Sylvie", "Tidy room - books and make bed", "daily"],
+      ["Sylvie", "Clear dinner", "daily"],
+      ["Holland", "Tidy room - dirty clothes and make bed", "daily"],
+      ["Holland", "Clear dinner", "daily"],
+    ]);
+    expect(choreRenames(before, after)).toEqual([
+      { from: "sylvie|tidy-room", to: "sylvie|tidy-room-books-and-make-bed" },
+      { from: "holland|tidy-room", to: "holland|tidy-room-dirty-clothes-and-make-bed" },
+    ]);
+  });
+
+  it("matches a renamed chore that moved rows when it is the person's only change", () => {
+    const after = sheet([
+      ["Holland", "Tidy room", "daily"],
+      ["Holland", "Clear dinner", "daily"],
+      ["Sylvie", "Clear dinner", "daily"],
+      ["Sylvie", "Tidy room - books and make bed", "daily"],
+    ]);
+    expect(choreRenames(before, after)).toEqual([{ from: "sylvie|tidy-room", to: "sylvie|tidy-room-books-and-make-bed" }]);
+  });
+
+  it("leaves unchanged, added and ambiguous chores alone", () => {
+    expect(choreRenames(before, before)).toEqual([]);
+    expect(choreRenames(before, sheet([...before.map((c) => [c.who, c.title, "daily"]), ["Sylvie", "Feed the cat", "daily"]]))).toEqual([]);
+    // two of Sylvie's daily chores renamed and moved: no guess
+    const after = sheet([
+      ["Holland", "Tidy room", "daily"],
+      ["Holland", "Clear dinner", "daily"],
+      ["Sylvie", "Make bed", "daily"],
+      ["Sylvie", "Dishes", "daily"],
+    ]);
+    expect(choreRenames(before, after)).toEqual([]);
+  });
+
+  it("keeps a renamed kid's Monday full once the ticks move", () => {
+    const after = sheet([["Sylvie", "Tidy room - books and make bed", "daily"]]);
+    const moved = choreRenames(sheet([["Sylvie", "Tidy room", "daily"]]), after);
+    const pairs: [string, string][] = [["sylvie|tidy-room", "2026-12-07"]].map(([id, d]) => [moved.find((m) => m.from === id)?.to ?? id, d]);
+    const week = buildChoresWeek({ rows: after, bounties: [], history: hist(pairs), kidWeeks: [], kids: ["Sylvie"], parents: [], today: "2026-12-08", weekday: 2 });
+    expect(week.people[0].days[0]).toMatchObject({ date: "2026-12-07", full: true });
   });
 });

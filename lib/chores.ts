@@ -104,6 +104,40 @@ export function parseChores(grid: Grid, parseDays: (s: string) => number[]): Cho
   });
 }
 
+// ── renames ──────────────────────────────────────────────────────────────────
+
+// A chore's ticks are keyed by its title, so renaming it in the sheet would orphan
+// them (and empty the days they filled). When the sheet changes, a chore that
+// vanished and one that appeared for the same person are the same chore if they sit
+// on the same row, or if they are that person's only change of that frequency.
+export function choreRenames(before: ChoreRow[], after: ChoreRow[]): { from: string; to: string }[] {
+  const id = (c: ChoreRow) => choreId(c.who, c.title);
+  const kind = (c: ChoreRow) => (c.freq.kind === "few" ? "daily" : c.freq.kind);
+  const beforeIds = new Set(before.map(id));
+  const afterIds = new Set(after.map(id));
+  const gone = before.filter((c) => !afterIds.has(id(c)));
+  const added = after.filter((c) => !beforeIds.has(id(c)));
+  const out: { from: string; to: string }[] = [];
+  const used = new Set<string>();
+  const take = (o: ChoreRow, n: ChoreRow) => {
+    out.push({ from: id(o), to: id(n) });
+    used.add(id(o));
+    used.add(id(n));
+  };
+  for (const o of gone) {
+    const n = added.find((a) => a.row === o.row && slug(a.who) === slug(o.who) && !used.has(id(a)));
+    if (n) take(o, n);
+  }
+  for (const o of gone) {
+    if (used.has(id(o))) continue;
+    const same = (c: ChoreRow) => slug(c.who) === slug(o.who) && kind(c) === kind(o) && !used.has(id(c));
+    const olds = gone.filter(same);
+    const news = added.filter(same);
+    if (olds.length === 1 && news.length === 1) take(o, news[0]);
+  }
+  return out;
+}
+
 // ── dates ────────────────────────────────────────────────────────────────────
 
 

@@ -82,6 +82,19 @@ export async function unmarkChore(choreId: string, from: string, to: string): Pr
   await supabaseAdmin().from("job_completions").delete().eq("job_id", choreId).gte("date", from).lte("date", to);
 }
 
+// A chore renamed in the sheet: move its ticks to the new id (keeping any the new
+// id already has).
+export async function renameChoreTicks(from: string, to: string): Promise<void> {
+  const db = supabaseAdmin();
+  const { data, error } = await db.from("job_completions").select("date, completed_at, by").eq("job_id", from);
+  if (error) throw new Error(error.message);
+  if (!data?.length) return;
+  const { error: upErr } = await db.from("job_completions")
+    .upsert(data.map((r) => ({ ...r, job_id: to })), { onConflict: "date,job_id", ignoreDuplicates: true });
+  if (upErr) throw new Error(upErr.message);
+  await db.from("job_completions").delete().eq("job_id", from);
+}
+
 export interface KidWeek { week: string; kid: string; ready_at: string | null; approved_at: string | null; approved_by: string | null; }
 
 export async function getKidWeeks(week: string): Promise<KidWeek[]> {
