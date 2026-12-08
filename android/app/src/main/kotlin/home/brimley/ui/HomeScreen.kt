@@ -146,8 +146,9 @@ private fun Band(today: Today, error: String?) {
     }
 }
 
-// The footer is the day-card slot: the week's lunch menu on Mondays (Zo posts it;
-// the card's window is that Monday), else the next thing on the calendar.
+// The footer is the day-card slot: the week's lunch menu on school days, today's tile
+// filled (Zo posts it Mondays; the card's window is Monday to Friday), else the next
+// thing on the calendar.
 @Composable
 private fun Footer(today: Today) {
     val lunch = today.cards.firstOrNull { it.kind == "lunch_menu" }

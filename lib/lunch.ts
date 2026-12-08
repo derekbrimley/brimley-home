@@ -1,5 +1,5 @@
 // The school lunch menu Zo posts each week. Zo sends dates and menus; the card
-// it becomes is shown on that Monday only (the footer is free the rest of the week).
+// it becomes is shown every school day of that week, Monday through Friday.
 import { addDays, localWeekday, zonedMidnight } from "./time";
 
 export interface LunchDay {
@@ -62,7 +62,7 @@ export function parseLunchWeek(body: unknown): LunchWeek | { error: string } {
   return { weekOf, days };
 }
 
-// The card row for a week: shown from that Monday's midnight to the next, in the home timezone.
+// The card row for a week: shown from that Monday's midnight until Saturday's, in the home timezone.
 export function lunchCard(week: LunchWeek, tz: string) {
   return {
     kind: "lunch_menu",
@@ -70,7 +70,7 @@ export function lunchCard(week: LunchWeek, tz: string) {
     body: null,
     data: { week_of: week.weekOf, days: week.days },
     show_from: zonedMidnight(week.weekOf, tz).toISOString(),
-    show_until: new Date(zonedMidnight(addDays(week.weekOf, 1), tz).getTime() - 1000).toISOString(),
+    show_until: new Date(zonedMidnight(addDays(week.weekOf, 5), tz).getTime() - 1000).toISOString(),
     priority: 0,
   };
 }
