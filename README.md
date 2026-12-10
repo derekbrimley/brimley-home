@@ -102,6 +102,35 @@ set it as device owner over adb before adding any Google account to the tablet:
 adb shell dpm set-device-owner home.brimley/.DeviceAdmin
 ```
 
+### Tablet updates
+
+Every merge to `main` that touches `android/` builds a signed release APK in GitHub
+Actions (`.github/workflows/tablet.yml`) and puts it in a private Supabase Storage
+bucket (`tablet-app`). The tablet asks `GET /api/app` about an hour apart; when there's
+a newer build, an **Update the dashboard** button shows in the black band. Tapping it
+downloads and installs it. As device owner that's silent; otherwise Android shows its
+"Update this app?" screen once, and the first time asks to allow installs from Brimley
+Home. The APK has the tablet token in it, so it is never public: the bucket is private
+and `/api/app` hands the tablet a link that lasts 15 minutes.
+
+Set up once, in GitHub → the repo → Settings → Secrets and variables → Actions:
+
+| Secret | Value |
+| --- | --- |
+| `TABLET_KEYSTORE_BASE64` | `base64 -i <keystore>` of the key the tablet's copy is signed with (laptop debug builds: `~/.android/debug.keystore`) |
+| `TABLET_KEYSTORE_PASSWORD` | its password (`android` for the debug keystore) |
+| `TABLET_KEY_ALIAS` | its alias (`androiddebugkey` for the debug keystore) |
+| `TABLET_KEY_PASSWORD` | the key's password (`android` for the debug keystore) |
+| `TABLET_API_BASE`, `TABLET_API_TOKEN` | the same as `home.apiBase` and `home.apiToken` |
+| `TABLET_SPOTIFY_CLIENT_ID` | optional, as `home.spotifyClientId` |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | the same as in Vercel |
+
+It has to be the same key: Android only updates an app signed with the key it was
+installed with, and Spotify knows the app by that key's SHA1. CI builds are numbered
+from 101 up; a laptop build is 1, so installing one by hand over a CI build needs an
+uninstall first (or `home.versionCode` in `local.properties`). Release builds hide the
+debug-only bits (the TV test screen's episode notes).
+
 ### The TV
 
 The tablet talks to the Chromecast with Google TV directly over Wi-Fi (the

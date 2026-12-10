@@ -3,6 +3,7 @@ package home.brimley
 import android.app.Application
 import home.brimley.audio.PodcastFeeds
 import home.brimley.audio.PodcastPlayer
+import home.brimley.data.AppUpdater
 import home.brimley.data.HomeApi
 import home.brimley.data.PrefsCrateChoice
 import home.brimley.data.SpotifyWaker
@@ -29,12 +30,16 @@ class BrimleyApplication : Application() {
         private set
     lateinit var lastEpisodes: LastEpisodeStore
         private set
+    lateinit var updater: AppUpdater
+        private set
     val feeds = PodcastFeeds()
     val spotify = SpotifyWaker(BuildConfig.SPOTIFY_CLIENT_ID)
 
     override fun onCreate() {
         super.onCreate()
-        repository = TodayRepository(HomeApi(BuildConfig.API_BASE, BuildConfig.API_TOKEN), cacheDir, waker = spotify, crateChoice = PrefsCrateChoice(this))
+        val api = HomeApi(BuildConfig.API_BASE, BuildConfig.API_TOKEN)
+        updater = AppUpdater(this, api, BuildConfig.VERSION_CODE, scope).also { it.start() }
+        repository = TodayRepository(api, cacheDir, waker = spotify, crateChoice = PrefsCrateChoice(this))
         podcasts = PodcastPlayer(this)
         lastEpisodes = PrefsLastEpisodes(this)
         tv = TvController(PrefsTvStore(this), AtvConnector(TvIdentity(), scope), NsdDiscovery(this), scope).also { it.start() }

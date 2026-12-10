@@ -175,6 +175,15 @@ class HomeApi(private val baseUrl: String, private val token: String) {
         choresPost("bounty-approve", buildJsonObject { put("row", row); put("code", code) }.toString())
     }
 
+    // The newest tablet build CI has published, or null when there is none yet.
+    suspend fun latestApp(): AppRelease? = withContext(Dispatchers.IO) {
+        client.newCall(request("/api/app").get().build()).execute().use { res ->
+            val body = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(errorMessage(body) ?: "app ${res.code}")
+            json.decodeFromString(AppResponse.serializer(), body).latest
+        }
+    }
+
     suspend fun postNotePng(base64Png: String) = withContext(Dispatchers.IO) {
         post("/api/notes", buildJsonObject { put("png", base64Png) }.toString())
     }
@@ -205,3 +214,9 @@ private data class TracksResponse(val tracks: List<StoryTrack>)
 
 @Serializable
 private data class PlayingResponse(val playing: List<Playing>)
+
+@Serializable
+data class AppRelease(val versionCode: Int, val versionName: String, val url: String, val sha256: String? = null)
+
+@Serializable
+private data class AppResponse(val latest: AppRelease? = null)

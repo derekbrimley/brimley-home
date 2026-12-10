@@ -7,6 +7,12 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// android/local.properties (not committed). CI writes one from the repo's secrets.
+val props = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
 android {
     namespace = "home.brimley"
     compileSdk = 34
@@ -15,26 +21,37 @@ android {
         applicationId = "home.brimley"
         minSdk = 33          // the DC-1 runs Android 13
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1"
+        // CI sets home.versionCode to its run number, so each build on main is newer
+        // than the last and the tablet's Update button knows to offer it.
+        versionCode = props.getProperty("home.versionCode", "1").toInt()
+        versionName = "0.1.$versionCode"
 
         // Set these in android/local.properties (not committed):
         //   home.apiBase=https://home.yourdomain.com
         //   home.apiToken=<the "tablet" secret from HOME_API_TOKENS>
         //   home.nightClock=false   (optional; keeps the home screen up after 8pm, for testing)
         //   home.spotifyClientId=<Spotify app client ID>  (optional; wakes Spotify before an album)
-        val props = Properties().apply {
-            val f = rootProject.file("local.properties")
-            if (f.exists()) f.inputStream().use { load(it) }
-        }
+        //   home.keystore=/path/to/keystore, home.keystorePassword, home.keyAlias, home.keyPassword
+        //       (optional; signs release builds. Use the key the tablet's copy was signed with.)
         buildConfigField("String", "API_BASE", "\"${props.getProperty("home.apiBase", "")}\"")
         buildConfigField("String", "API_TOKEN", "\"${props.getProperty("home.apiToken", "")}\"")
         buildConfigField("boolean", "NIGHT_CLOCK", props.getProperty("home.nightClock", "true"))
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"${props.getProperty("home.spotifyClientId", "")}\"")
     }
 
+    val keystore = props.getProperty("home.keystore")
+    signingConfigs {
+        if (keystore != null) create("home") {
+            storeFile = rootProject.file(keystore)
+            storePassword = props.getProperty("home.keystorePassword")
+            keyAlias = props.getProperty("home.keyAlias")
+            keyPassword = props.getProperty("home.keyPassword")
+        }
+    }
+
     buildTypes {
         release {
+            if (keystore != null) signingConfig = signingConfigs.getByName("home")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

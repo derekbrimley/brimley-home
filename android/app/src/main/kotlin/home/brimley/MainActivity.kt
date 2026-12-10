@@ -8,7 +8,9 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -33,7 +35,20 @@ class MainActivity : ComponentActivity() {
         val app = application as BrimleyApplication
         setContent {
             BrimleyTheme {
-                BrimleyApp(repository = app.repository, tv = app.tv, podcasts = app.podcasts, feeds = app.feeds, lastEpisodes = app.lastEpisodes)
+                BrimleyApp(repository = app.repository, tv = app.tv, podcasts = app.podcasts, feeds = app.feeds, lastEpisodes = app.lastEpisodes, updater = app.updater)
+            }
+        }
+
+        // Without device owner, Android asks before installing an update. Its screen
+        // can't open while the dashboard is pinned, so unpin for it; onResume pins again.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                app.updater.userAction.collect { confirm ->
+                    if (confirm == null) return@collect
+                    runCatching { stopLockTask() }
+                    runCatching { startActivity(confirm.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    app.updater.userActionShown()
+                }
             }
         }
     }

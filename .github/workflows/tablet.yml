@@ -1,0 +1,102 @@
+name: Tablet app
+
+# Pull requests: run the tablet's unit tests and make sure a release build compiles.
+# main: build the signed APK and publish it to the private Supabase bucket, where
+# the tablet's Update button (GET /api/app) finds it. The APK has the tablet's API
+# token inside, so it is never uploaded anywhere public (no Releases, no artifacts).
+
+on:
+  pull_request:
+    paths: ["android/**", ".github/workflows/tablet.yml"]
+  push:
+    branches: [main]
+    paths: ["android/**", ".github/workflows/tablet.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: tablet-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Check
+        if: github.event_name == 'pull_request'
+        run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
+
+      - name: Write local.properties and the signing key
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.TABLET_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.TABLET_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TABLET_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.TABLET_KEY_PASSWORD }}
+          API_BASE: ${{ secrets.TABLET_API_BASE }}
+          API_TOKEN: ${{ secrets.TABLET_API_TOKEN }}
+          SPOTIFY_CLIENT_ID: ${{ secrets.TABLET_SPOTIFY_CLIENT_ID }}
+        run: |
+          # Above 100 so every CI build is newer than a laptop build (versionCode 1).
+          VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          for v in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD API_BASE API_TOKEN; do
+            if [ -z "${!v}" ]; then echo "::error::Missing repository secret TABLET_$v (see README, 'Tablet updates')"; exit 1; fi
+          done
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/tablet.keystore"
+          {
+            echo "home.apiBase=$API_BASE"
+            echo "home.apiToken=$API_TOKEN"
+            echo "home.spotifyClientId=$SPOTIFY_CLIENT_ID"
+            echo "home.versionCode=$VERSION_CODE"
+            echo "home.keystore=$RUNNER_TEMP/tablet.keystore"
+            echo "home.keystorePassword=$KEYSTORE_PASSWORD"
+            echo "home.keyAlias=$KEY_ALIAS"
+            echo "home.keyPassword=$KEY_PASSWORD"
+          } > local.properties
+
+      - name: Build the signed APK
+        if: github.event_name != 'pull_request'
+        run: ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+
+      - name: Publish to Supabase
+        if: github.event_name != 'pull_request'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then echo "::error::Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY secret"; exit 1; fi
+          apk=app/build/outputs/apk/release/app-release.apk
+          test -f "$apk" || { echo "::error::No signed APK at $apk"; ls app/build/outputs/apk/release; exit 1; }
+          base="${SUPABASE_URL%/}/storage/v1"
+          auth=(-H "Authorization: Bearer $SUPABASE_KEY" -H "apikey: $SUPABASE_KEY")
+
+          # A private bucket; creating it again just answers "already exists".
+          curl -sS "${auth[@]}" -H "Content-Type: application/json" \
+            -d '{"id":"tablet-app","name":"tablet-app","public":false}' "$base/bucket" || true
+          echo
+
+          curl -sSf "${auth[@]}" -H "x-upsert: true" -H "Content-Type: application/vnd.android.package-archive" \
+            --data-binary "@$apk" "$base/object/tablet-app/brimley-home.apk"
+          echo
+
+          sha=$(sha256sum "$apk" | cut -d' ' -f1)
+          printf '{"versionCode":%s,"versionName":"0.1.%s","path":"brimley-home.apk","sha256":"%s","publishedAt":"%s","commit":"%s"}' \
+            "$VERSION_CODE" "$VERSION_CODE" "$sha" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$GITHUB_SHA" > latest.json
+          curl -sSf "${auth[@]}" -H "x-upsert: true" -H "Content-Type: application/json" \
+            --data-binary @latest.json "$base/object/tablet-app/latest.json"
+          echo
+          echo "Published version $VERSION_CODE ($(du -h "$apk" | cut -f1))" >> "$GITHUB_STEP_SUMMARY"
