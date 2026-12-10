@@ -7,13 +7,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import home.brimley.R
@@ -77,5 +81,19 @@ private val scheme = lightColorScheme(
 
 @Composable
 fun BrimleyTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = scheme, typography = BrimleyTypography, content = content)
+    // Lay out at the size the dashboard was designed for, whatever the tablet's Display
+    // size and Font size settings say. Daylight OS updates have changed those defaults,
+    // which made every dp and sp bigger: text ran into ellipses and the Music card fit
+    // half as many covers. The screen's real pixels set the scale, so it still fills
+    // any screen, and font scale is pinned at 1 for the same reason.
+    val metrics = LocalContext.current.resources.displayMetrics
+    val px = maxOf(metrics.widthPixels, metrics.heightPixels) to minOf(metrics.widthPixels, metrics.heightPixels)
+    val scale = minOf(px.first / DesignWidthDp, px.second / DesignHeightDp)
+    CompositionLocalProvider(LocalDensity provides Density(scale, fontScale = 1f)) {
+        MaterialTheme(colorScheme = scheme, typography = BrimleyTypography, content = content)
+    }
 }
+
+// The home screen as designed: 1600 x 1200 px at 1.2 px per dp.
+private const val DesignWidthDp = 1333f
+private const val DesignHeightDp = 1000f
