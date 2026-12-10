@@ -78,7 +78,7 @@ fun Pill(text: String, filled: Boolean = false, modifier: Modifier = Modifier, o
             .border(BorderStroke(Rules.thin, ink), PillShape)
             .padding(horizontal = 10.dp, vertical = 2.dp),
     ) {
-        Text(text, style = MaterialTheme.typography.labelMedium, color = fg, maxLines = 1)
+        Text(text, style = MaterialTheme.typography.labelMedium, color = fg, maxLines = 1, softWrap = false)
     }
 }
 
