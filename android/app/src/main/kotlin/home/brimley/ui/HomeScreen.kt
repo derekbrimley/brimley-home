@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import home.brimley.data.UpdateState
 import home.brimley.model.Card
 import home.brimley.model.MusicItem
 import home.brimley.model.MusicShelf
@@ -48,6 +49,7 @@ import home.brimley.ui.cards.WatchCard
 import home.brimley.ui.cards.YotoCard
 import home.brimley.ui.theme.Ink
 import home.brimley.ui.theme.Paper
+import home.brimley.ui.theme.PillShape
 import home.brimley.ui.theme.Rules
 import home.brimley.ui.theme.TileShape
 import kotlinx.serialization.json.contentOrNull
@@ -80,9 +82,11 @@ fun HomeScreen(
     onControl: (String, String) -> Unit,
     onSetUpTv: () -> Unit,
     onOpenChores: (String?) -> Unit,
+    update: UpdateState = UpdateState.None,
+    onUpdate: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().background(Paper)) {
-        Band(today, error)
+        Band(today, error, update, onUpdate)
         Row(
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -112,7 +116,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun Band(today: Today, error: String?) {
+private fun Band(today: Today, error: String?, update: UpdateState, onUpdate: () -> Unit) {
     val date = LocalDate.parse(today.date)
     val weekday = date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.US)
     val month = date.month.getDisplayName(TextStyle.FULL, Locale.US)
@@ -135,6 +139,10 @@ private fun Band(today: Today, error: String?) {
                 style = MaterialTheme.typography.bodyMedium, color = Paper, maxLines = 1,
             )
         }
+        if (update != UpdateState.None) {
+            UpdateButton(update, onUpdate)
+            Spacer(Modifier.width(28.dp))
+        }
         today.weather?.let { w ->
             Column(horizontalAlignment = Alignment.End) {
                 Text("${w.tempF}°", style = MaterialTheme.typography.headlineLarge, color = Paper)
@@ -144,6 +152,34 @@ private fun Band(today: Today, error: String?) {
             Spacer(Modifier.width(18.dp))
             WeatherIllustration(w.icon, Modifier.size(84.dp))
         }
+    }
+}
+
+// Shows only when CI has published a newer build. Paper on the black band: outlined
+// while waiting for a tap, filled while it downloads and installs.
+@Composable
+private fun UpdateButton(update: UpdateState, onUpdate: () -> Unit) {
+    val (line, busy) = when (update) {
+        is UpdateState.Available -> "Update the dashboard" to false
+        is UpdateState.Downloading -> (update.percent?.let { "Downloading $it%" } ?: "Downloading…") to true
+        is UpdateState.Installing -> "Installing…" to true
+        is UpdateState.Failed -> "${update.message} · try again" to false
+        UpdateState.None -> return
+    }
+    val fg = if (busy) Ink else Paper
+    Row(
+        Modifier
+            .height(72.dp)
+            .clip(PillShape)
+            .background(if (busy) Paper else Ink)
+            .border(BorderStroke(Rules.thin, Paper), PillShape)
+            .clickable(enabled = !busy, onClick = onUpdate)
+            .padding(start = 14.dp, end = 26.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        UpdateIllustration(Modifier.size(48.dp), ink = fg, paper = if (busy) Paper else Ink)
+        Spacer(Modifier.width(12.dp))
+        Text(line, style = MaterialTheme.typography.bodyMedium, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

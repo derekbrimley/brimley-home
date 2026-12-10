@@ -86,6 +86,12 @@ interval chores come due their interval after the last tick, staggered from
 `CHORES_EPOCH` when never done. The same API serves `public/chores.html`, the phone page
 at `/chores#<token>`.
 
+The tablet updates itself: CI (`.github/workflows/tablet.yml`) builds the signed APK on
+`main` and uploads it to the private `tablet-app` Supabase bucket; `GET /api/app`
+(`lib/appUpdate.ts`, tablet token only) returns the version and a 15-minute link, and
+`data/AppUpdater.kt` shows the Update button in the band. The APK holds the tablet
+token, so it never goes anywhere public.
+
 `lib/types.ts` and `android/.../model/Today.kt` are mirrors. Change both together.
 
 ## Environment

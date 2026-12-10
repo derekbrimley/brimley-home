@@ -271,3 +271,23 @@ fun MedalIllustration(place: Int, modifier: Modifier = Modifier, ink: Color = In
         }
     }
 }
+
+// A parcel with an arrow dropping into it: a new version of the dashboard.
+@Composable
+fun UpdateIllustration(modifier: Modifier = Modifier, ink: Color = Ink, paper: Color = Paper) {
+    Canvas(modifier) {
+        inBox {
+            // The box, open at the top.
+            drawPath(Path().apply {
+                moveTo(12f, 52f); lineTo(30f, 52f); lineTo(30f, 60f); lineTo(70f, 60f); lineTo(70f, 52f)
+                lineTo(88f, 52f); lineTo(88f, 92f); lineTo(12f, 92f); close()
+            }, ink)
+            drawRect(paper, topLeft = Offset(22f, 72f), size = Size(56f, 5f))
+            // The arrow coming down into it.
+            drawPath(Path().apply {
+                moveTo(42f, 6f); lineTo(58f, 6f); lineTo(58f, 30f); lineTo(70f, 30f)
+                lineTo(50f, 54f); lineTo(30f, 30f); lineTo(42f, 30f); close()
+            }, ink)
+        }
+    }
+}

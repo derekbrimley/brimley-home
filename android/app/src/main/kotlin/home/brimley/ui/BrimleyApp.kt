@@ -13,6 +13,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import home.brimley.BuildConfig
+import home.brimley.data.AppUpdater
 import home.brimley.data.TodayRepository
 import home.brimley.model.MusicDevice
 import home.brimley.model.MusicShelf
@@ -40,8 +41,9 @@ sealed interface Screen {
 }
 
 @Composable
-fun BrimleyApp(repository: TodayRepository, tv: TvController, podcasts: PodcastPlayer, feeds: PodcastFeeds, lastEpisodes: LastEpisodeStore) {
+fun BrimleyApp(repository: TodayRepository, tv: TvController, podcasts: PodcastPlayer, feeds: PodcastFeeds, lastEpisodes: LastEpisodeStore, updater: AppUpdater) {
     val state by repository.state.collectAsState()
+    val update by updater.state.collectAsState()
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     val tvState by tv.state.collectAsState()
     val podcast by podcasts.state.collectAsState()
@@ -126,6 +128,8 @@ fun BrimleyApp(repository: TodayRepository, tv: TvController, podcasts: PodcastP
                         onControl = onControl,
                         onSetUpTv = { screen = Screen.TvPair },
                         onOpenChores = { screen = Screen.Chores(it) },
+                        update = update,
+                        onUpdate = updater::install,
                     )
                     if (pickingDevice) {
                         DevicePicker(
