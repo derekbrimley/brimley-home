@@ -54,8 +54,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const isKid = kids.some((k) => k.toLowerCase() === chore.who.toLowerCase());
     const kidDaily = isKid && (chore.freq.kind === "daily" || chore.freq.kind === "few");
     const date = kidDaily && typeof body.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date) && body.date >= weekStart && body.date <= today ? body.date : today;
-    if (body.done !== false) await markChore(date, id, who);
-    else await unmarkChore(id, kidDaily ? date : weekStart, kidDaily ? date : addDays(weekStart, 6));
+    try {
+      if (body.done !== false) await markChore(date, id, who);
+      else await unmarkChore(id, kidDaily ? date : weekStart, kidDaily ? date : addDays(weekStart, 6));
+    } catch (e) {
+      return res.status(502).json({ error: (e as Error).message });
+    }
     if (isKid) {
       const week = await loadChoresWeek(sheet);
       const p = week.people.find((x) => x.name.toLowerCase() === chore.who.toLowerCase());
