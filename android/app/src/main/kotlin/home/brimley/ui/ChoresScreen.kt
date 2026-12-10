@@ -70,6 +70,9 @@ fun ChoresScreen(repository: TodayRepository, initialPerson: String?, onHome: ()
     var codeFor by remember { mutableStateOf<CodeFor?>(null) }
     var codeError by remember { mutableStateOf<String?>(null) }
     var celebrate by remember { mutableStateOf(false) }
+    // Ticks waiting on the server; a second tap on one is ignored, so a double tap
+    // can't undo the tick it just made.
+    var pending by remember { mutableStateOf(setOf<String>()) }
 
     LaunchedEffect(Unit) {
         repository.chores().onSuccess { week = it }.onFailure { error = it.message ?: "Couldn't load chores" }
@@ -94,13 +97,24 @@ fun ChoresScreen(repository: TodayRepository, initialPerson: String?, onHome: ()
                 }
                 else -> {
                     if (error != null) Text(error!!, style = MaterialTheme.typography.bodyMedium, color = Ink, modifier = Modifier.padding(horizontal = 28.dp, vertical = 6.dp))
-                    val onToggle: (ChoreItem) -> Unit = { item ->
+                    val onToggle: (ChoreItem) -> Unit = toggle@{ item ->
+                        if (item.id in pending) return@toggle
+                        // The screen can stay open past midnight; yesterday's ticks
+                        // would read as today's, so fetch the new day before a tap counts.
+                        if (w.today != LocalDate.now().toString()) {
+                            scope.launch { apply(repository.chores()) }
+                            return@toggle
+                        }
+                        pending = pending + item.id
                         // Show the tick at once; the server's answer replaces the week.
                         week = w.copy(people = w.people.map { p ->
                             if (p.name != person.name) p else p.copy(items = p.items.map { if (it.id == item.id) it.copy(done = !item.done) else it })
                         })
                         scope.launch {
                             val result = repository.setChoreDone(item.id, !item.done)
+                            pending = pending - item.id
+                            // On failure, put the week back so a tick that wasn't saved doesn't show.
+                            if (result.isFailure) week = w
                             apply(result)
                             val after = result.getOrNull()?.people?.firstOrNull { it.name == person.name }
                             if (!item.done && after != null && after.kind == "kid" && after.items.filter { it.kind == "daily" }.let { d -> d.isNotEmpty() && d.all { it.done } } &&

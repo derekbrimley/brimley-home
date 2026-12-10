@@ -73,13 +73,17 @@ export async function getChoreRows(fromDate: string): Promise<{ date: string; jo
   return (data ?? []) as { date: string; job_id: string }[];
 }
 
+// Both throw on a failed write, so the tablet shows an error instead of a week
+// without the tick.
 export async function markChore(date: string, choreId: string, by: string | null): Promise<void> {
-  await supabaseAdmin().from("job_completions").upsert({ date, job_id: choreId, by }, { onConflict: "date,job_id" });
+  const { error } = await supabaseAdmin().from("job_completions").upsert({ date, job_id: choreId, by }, { onConflict: "date,job_id" });
+  if (error) throw new Error(`couldn't save the tick: ${error.message}`);
 }
 
 // Undo: a kid's daily chore for one date; anything else, every tick this week.
 export async function unmarkChore(choreId: string, from: string, to: string): Promise<void> {
-  await supabaseAdmin().from("job_completions").delete().eq("job_id", choreId).gte("date", from).lte("date", to);
+  const { error } = await supabaseAdmin().from("job_completions").delete().eq("job_id", choreId).gte("date", from).lte("date", to);
+  if (error) throw new Error(`couldn't undo the tick: ${error.message}`);
 }
 
 // A chore renamed in the sheet: move its ticks to the new id (keeping any the new
