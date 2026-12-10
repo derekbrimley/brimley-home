@@ -38,6 +38,8 @@ cd android && ./gradlew assembleDebug   # needs the Android SDK
   Watch and Yoto open their pickers and come back home to the controls. The note card
   and the fridge are off the home screen (code kept). Resist adding another card.
 - Tap targets ≥ 64 dp; body text ≥ 20 sp. The screen is read from across a counter.
+- The app ignores the tablet's Display size and Font size settings: `BrimleyTheme` sets the
+  density from the screen's pixels so the home screen is always 1333 × 1000 dp, at font scale 1.
 
 ## Data flow
 
