@@ -29,13 +29,14 @@ android {
         // Set these in android/local.properties (not committed):
         //   home.apiBase=https://home.yourdomain.com
         //   home.apiToken=<the "tablet" secret from HOME_API_TOKENS>
-        //   home.nightClock=false   (optional; keeps the home screen up after 8pm, for testing)
+        //   home.nightClock=true    (optional; shows only a clock from 8pm to 6am. Off by default,
+        //                            because CI builds the tablet's APK without this line.)
         //   home.spotifyClientId=<Spotify app client ID>  (optional; wakes Spotify before an album)
         //   home.keystore=/path/to/keystore, home.keystorePassword, home.keyAlias, home.keyPassword
         //       (optional; signs release builds. Use the key the tablet's copy was signed with.)
         buildConfigField("String", "API_BASE", "\"${props.getProperty("home.apiBase", "")}\"")
         buildConfigField("String", "API_TOKEN", "\"${props.getProperty("home.apiToken", "")}\"")
-        buildConfigField("boolean", "NIGHT_CLOCK", props.getProperty("home.nightClock", "true"))
+        buildConfigField("boolean", "NIGHT_CLOCK", props.getProperty("home.nightClock", "false"))
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"${props.getProperty("home.spotifyClientId", "")}\"")
     }
 

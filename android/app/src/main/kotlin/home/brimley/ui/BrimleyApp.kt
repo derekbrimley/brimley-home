@@ -203,7 +203,8 @@ fun BrimleyApp(repository: TodayRepository, tv: TvController, podcasts: PodcastP
 }
 
 // Bedtime to morning: just a clock. Hours become a setting later; for now 8pm to 6am.
-// home.nightClock=false in local.properties turns it off for testing.
+// Off unless the build sets home.nightClock=true: it hid the whole dashboard (and its
+// Update button) every evening once CI, which never sets it, started building the APK.
 private fun isNight(): Boolean {
     if (!BuildConfig.NIGHT_CLOCK) return false
     val h = LocalTime.now().hour
