@@ -67,6 +67,7 @@ import kotlinx.coroutines.launch
 import home.brimley.ui.theme.Ink
 import home.brimley.ui.theme.Paper
 import home.brimley.ui.theme.PaperBright
+import home.brimley.ui.theme.PillShape
 import home.brimley.ui.theme.Rules
 
 enum class PlayTab(val label: String, val title: String, val where: String) {
@@ -105,6 +106,8 @@ fun PlayScreen(
     var story by remember { mutableStateOf<StoryCard?>(null) }
     var storyStatus by remember { mutableStateOf<String?>(null) }
     var storyBusy by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     // Start something on the TV from the Watch sheet; it stays open with the reason if that fails.
@@ -144,16 +147,43 @@ fun PlayScreen(
                 InkButton("TV test", onClick = onTvDebug, filled = false, onPaper = false)
                 Spacer(Modifier.width(14.dp))
             }
+            if (tab == PlayTab.Watch) {
+                SearchButton(searching, onClick = { searching = !searching; query = "" })
+            }
         }
 
         Box(Modifier.fillMaxSize()) {
             when (tab) {
-                PlayTab.Watch -> WatchShelves(
-                    today?.catalog.orEmpty().filter { !it.link.isNullOrBlank() },
-                    today?.homeMovies.orEmpty(),
-                    onPick = { if (it.hasEpisodes) onOpenShow(it) else { pending = it; tvStatus = null } },
-                    onPickMovie = { pendingMovie = it; tvStatus = null },
-                )
+                PlayTab.Watch -> {
+                    val catalog = today?.catalog.orEmpty().filter { !it.link.isNullOrBlank() }
+                    val homeMovies = today?.homeMovies.orEmpty()
+                    val found = WatchSearch.filter(catalog, homeMovies, if (searching) query else "")
+                    Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(1f)) {
+                            if (searching && query.isNotBlank() && found.isEmpty) {
+                                NothingFound(query)
+                            } else {
+                                WatchShelves(
+                                    found.catalog,
+                                    found.homeMovies,
+                                    onPick = { if (it.hasEpisodes) onOpenShow(it) else { pending = it; tvStatus = null } },
+                                    onPickMovie = { pendingMovie = it; tvStatus = null },
+                                )
+                            }
+                        }
+                        if (searching) {
+                            val titles = remember(catalog, homeMovies) { catalog.map { it.title } + homeMovies.flatMap { s -> s.movies.map { it.title } } }
+                            LetterKeys(
+                                query = query,
+                                open = WatchSearch.nextLetters(titles, query),
+                                onLetter = { query += it },
+                                onSpace = { if (query.isNotBlank() && !query.endsWith(" ")) query += " " },
+                                onBack = { query = query.dropLast(1) },
+                                onClear = { query = "" },
+                            )
+                        }
+                    }
+                }
                 PlayTab.Music -> MusicShelves(
                     shelves = shelves,
                     error = musicError,
@@ -314,6 +344,93 @@ private fun WatchShelves(catalog: List<CatalogItem>, homeMovies: List<HomeMovieS
             }
         }
         if (catalog.isEmpty() && homeMovies.all { it.movies.isEmpty() }) item { ComingSoon("Nothing on the shelves yet. Add titles to the Watch tab of the family sheet.") }
+    }
+}
+
+// In the black band on the Watch page: opens the letter keys, and closes them
+// again (clearing the search) when tapped a second time.
+@Composable
+private fun SearchButton(searching: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .heightIn(min = 64.dp)
+            .clip(PillShape)
+            .background(if (searching) Paper else Ink)
+            .border(BorderStroke(Rules.thin, Paper), PillShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 22.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MagnifierIllustration(Modifier.size(36.dp), ink = if (searching) Ink else Paper, paper = if (searching) Paper else Ink)
+        Spacer(Modifier.width(10.dp))
+        Text(if (searching) "Done" else "Search", style = MaterialTheme.typography.labelLarge, color = if (searching) Ink else Paper)
+    }
+}
+
+// The search's keyboard, in ABC order for kids who know their letters but not
+// QWERTY. Letters that would find nothing are hollow and do nothing.
+@Composable
+private fun LetterKeys(query: String, open: Set<Char>, onLetter: (Char) -> Unit, onSpace: () -> Unit, onBack: () -> Unit, onClear: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .border(BorderStroke(Rules.card, Ink))
+            .padding(horizontal = 30.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(64.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .border(BorderStroke(Rules.thin, Ink), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 20.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    if (query.isEmpty()) "Tap the letters to find something" else query.uppercase() + "_",
+                    style = if (query.isEmpty()) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
+                    color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Key("Space", wide = true, enabled = query.isNotBlank() && !query.endsWith(" "), onClick = onSpace)
+            Key("⌫ Back", wide = true, enabled = query.isNotEmpty(), onClick = onBack)
+            Key("Clear", wide = true, enabled = query.isNotEmpty(), onClick = onClear)
+        }
+        WatchSearch.LETTERS.chunked(13).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { c -> Key(c.toString(), enabled = c in open, onClick = { onLetter(c) }, modifier = Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+// A key is filled when it does something and hollow when it doesn't: state by
+// fill, never by gray.
+@Composable
+private fun Key(label: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, wide: Boolean = false) {
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        modifier
+            .then(if (wide) Modifier.width(150.dp) else Modifier)
+            .height(72.dp)
+            .clip(shape)
+            .background(if (enabled) Ink else Paper)
+            .border(BorderStroke(if (enabled) Rules.thin else 2.dp, Ink), shape)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = if (wide) MaterialTheme.typography.labelLarge else MaterialTheme.typography.headlineMedium, color = if (enabled) Paper else Ink, maxLines = 1)
+    }
+}
+
+@Composable
+private fun NothingFound(query: String) {
+    Column(Modifier.fillMaxSize().padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        MagnifierIllustration(Modifier.size(120.dp))
+        Spacer(Modifier.height(14.dp))
+        Text("Nothing called \"${query.trim().uppercase()}\"", style = MaterialTheme.typography.headlineMedium, color = Ink)
     }
 }
 
