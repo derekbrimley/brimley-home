@@ -49,7 +49,8 @@ class WatchSearchTest {
         assertEquals(setOf('B', 'M'), WatchSearch.nextLetters(titles, ""))
         assertEquals(setOf('A', 'L'), WatchSearch.nextLetters(titles, "b"))
         assertEquals(setOf('M'), WatchSearch.nextLetters(titles, "ba"))
-        // After a space the next word has to start a word of the same title.
-        assertEquals(setOf('B', 'P'), WatchSearch.nextLetters(listOf("Bluey's Big Play", "Moana"), "bluey "))
+        // After a space the next word has to start a word of the same title
+        // (B, P), or carry on the title run together ("bluey s" → Bluey's).
+        assertEquals(setOf('B', 'P', 'S'), WatchSearch.nextLetters(listOf("Bluey's Big Play", "Moana"), "bluey "))
     }
 }
