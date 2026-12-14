@@ -291,3 +291,18 @@ fun UpdateIllustration(modifier: Modifier = Modifier, ink: Color = Ink, paper: C
         }
     }
 }
+
+// Search: a magnifying glass, its lens cut out with a glint.
+@Composable
+fun MagnifierIllustration(modifier: Modifier = Modifier, ink: Color = Ink, paper: Color = Paper) {
+    Canvas(modifier) {
+        inBox {
+            rotate(-45f, pivot = Offset(66f, 66f)) {
+                drawRoundRect(ink, topLeft = Offset(58f, 56f), size = Size(16f, 42f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(7f, 7f))
+            }
+            drawCircle(ink, radius = 34f, center = Offset(42f, 42f))
+            drawCircle(paper, radius = 23f, center = Offset(42f, 42f))
+            drawArc(ink, startAngle = 190f, sweepAngle = 70f, useCenter = false, topLeft = Offset(27f, 27f), size = Size(30f, 30f), style = Stroke(width = 5f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        }
+    }
+}
