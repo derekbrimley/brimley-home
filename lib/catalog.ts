@@ -81,12 +81,23 @@ export function tagForTv(link: string): string {
 
 export interface TmdbResult { id: number; media_type: "movie" | "tv" | "person"; title?: string; name?: string; poster_path?: string | null; release_date?: string; first_air_date?: string; popularity?: number }
 
-export function bestTmdbResult(results: TmdbResult[], shelf: Shelf | null, query: string): TmdbResult | null {
+// A sheet title may end in its year to pick one of several with the same name,
+// "How the Grinch Stole Christmas! (1966)". The year is not part of the title.
+export function splitTitleYear(title: string): { title: string; year: number | null } {
+  const m = title.trim().match(/^(.*\S)\s*[(\[](\d{4})[)\]]$/);
+  if (!m) return { title: title.trim(), year: null };
+  return { title: m[1], year: Number(m[2]) };
+}
+
+// Exact title in the given year, then anything from that year, then an exact
+// title, then whatever TMDB ranks first.
+export function bestTmdbResult(results: TmdbResult[], shelf: Shelf | null, query: string, year: number | null = null): TmdbResult | null {
   const wanted = shelf === "movies" ? "movie" : shelf === "shows" ? "tv" : null;
   const q = slug(query);
   const candidates = results.filter((r) => r.media_type !== "person" && (!wanted || r.media_type === wanted));
-  const exact = candidates.find((r) => slug(r.title ?? r.name ?? "") === q);
-  return exact ?? candidates[0] ?? null;
+  const isExact = (r: TmdbResult) => slug(r.title ?? r.name ?? "") === q;
+  const inYear = (r: TmdbResult) => year !== null && Number((r.release_date ?? r.first_air_date ?? "").slice(0, 4)) === year;
+  return candidates.find((r) => isExact(r) && inYear(r)) ?? candidates.find(inYear) ?? candidates.find(isExact) ?? candidates[0] ?? null;
 }
 
 export async function tmdb<T>(path: string, params: Record<string, string> = {}): Promise<T> {
@@ -176,12 +187,13 @@ export async function resolveWatch(row: WatchRow, paidServices: string[]): Promi
     return { ...empty, service: "youtube", link: `https://www.youtube.com/watch?v=${id}`, posterUrl, title };
   }
 
-  const search = await tmdb<{ results: TmdbResult[] }>("/search/multi", { query: row.title, include_adult: "false" });
-  const hit = bestTmdbResult(search.results ?? [], row.shelf, row.title);
+  const asked = splitTitleYear(row.title);
+  const search = await tmdb<{ results: TmdbResult[] }>("/search/multi", { query: asked.title, include_adult: "false" });
+  const hit = bestTmdbResult(search.results ?? [], row.shelf, asked.title, asked.year);
   if (!hit || hit.media_type === "person") return empty;
   const type = hit.media_type;
   const year = Number((hit.release_date ?? hit.first_air_date ?? "").slice(0, 4)) || null;
-  const title = hit.title ?? hit.name ?? row.title;
+  const title = hit.title ?? hit.name ?? asked.title;
   const posterUrl = hit.poster_path ? `https://image.tmdb.org/t/p/w342${hit.poster_path}` : null;
 
   const providers = await tmdb<{ results: Record<string, { flatrate?: { provider_name: string }[]; free?: { provider_name: string }[]; ads?: { provider_name: string }[] }> }>(`/${type}/${hit.id}/watch/providers`);
