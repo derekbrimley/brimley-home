@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestTmdbResult, pickOffer, pickService, tagForTv, toCatalogItems, youtubeId, type CatalogRow } from "./catalog";
+import { bestTmdbResult, splitTitleYear, pickOffer, pickService, tagForTv, toCatalogItems, youtubeId, type CatalogRow } from "./catalog";
 
 describe("youtubeId", () => {
   it("reads ids from the usual link shapes", () => {
@@ -69,5 +69,31 @@ describe("toCatalogItems", () => {
       ({ source_key, shelf, title: source_key, service: "max", link: "l", poster_url: null, year: null, runtime_minutes: null, resolved_at: "x", sheet_row: 1 });
     const items = toCatalogItems([row("sesame", "shows"), row("simpsons", "shows"), row("kiki", "movies")], ["max"], new Set(["sesame", "kiki"]));
     expect(Object.fromEntries(items.map((i) => [i.id, i.hasEpisodes]))).toEqual({ sesame: true, simpsons: false, kiki: false });
+  });
+});
+
+describe("splitTitleYear", () => {
+  it("takes a trailing year off the title", () => {
+    expect(splitTitleYear("How the Grinch Stole Christmas! (1966)")).toEqual({ title: "How the Grinch Stole Christmas!", year: 1966 });
+    expect(splitTitleYear("Doctor Who [2005]")).toEqual({ title: "Doctor Who", year: 2005 });
+  });
+  it("leaves other titles alone", () => {
+    expect(splitTitleYear("Bluey")).toEqual({ title: "Bluey", year: null });
+    expect(splitTitleYear("2001: A Space Odyssey")).toEqual({ title: "2001: A Space Odyssey", year: null });
+    expect(splitTitleYear("1917")).toEqual({ title: "1917", year: null });
+  });
+});
+
+describe("bestTmdbResult with a year", () => {
+  const grinches = [
+    { id: 8871, media_type: "movie" as const, title: "How the Grinch Stole Christmas", release_date: "2000-11-17" },
+    { id: 360920, media_type: "movie" as const, title: "The Grinch", release_date: "2018-11-08" },
+    { id: 13377, media_type: "movie" as const, title: "How the Grinch Stole Christmas!", release_date: "1966-12-18" },
+  ];
+  it("picks the one from the asked year over a same-named remake", () => {
+    expect(bestTmdbResult(grinches, "movies", "How the Grinch Stole Christmas!", 1966)?.id).toBe(13377);
+  });
+  it("without a year keeps the old order", () => {
+    expect(bestTmdbResult(grinches, "movies", "How the Grinch Stole Christmas!")?.id).toBe(8871);
   });
 });
