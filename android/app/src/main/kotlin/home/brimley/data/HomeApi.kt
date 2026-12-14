@@ -48,6 +48,19 @@ class HomeApi(private val baseUrl: String, private val token: String) {
         }
     }
 
+    // The Watch page's Refresh. The server re-checks the sheet's titles for up to
+    // ~45 s, so this call waits longer than the others.
+    private val slowClient = client.newBuilder().readTimeout(90, TimeUnit.SECONDS).build()
+
+    suspend fun refreshWatch(): WatchRefresh = withContext(Dispatchers.IO) {
+        val req = request("/api/today").post("{}".toRequestBody(jsonType)).build()
+        slowClient.newCall(req).execute().use { res ->
+            val body = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(errorMessage(body) ?: "refresh ${res.code}")
+            json.decodeFromString(WatchRefresh.serializer(), body)
+        }
+    }
+
     suspend fun playing(): List<Playing> = withContext(Dispatchers.IO) {
         client.newCall(request("/api/playing").get().build()).execute().use { res ->
             val body = res.body?.string().orEmpty()
@@ -214,6 +227,11 @@ private data class TracksResponse(val tracks: List<StoryTrack>)
 
 @Serializable
 private data class PlayingResponse(val playing: List<Playing>)
+
+// refreshed is false when a refresh ran in the last couple of minutes: nothing
+// was re-checked, and today is the shelf as it stands.
+@Serializable
+data class WatchRefresh(val refreshed: Boolean, val retryInSeconds: Int = 0, val checked: Int = 0, val today: Today)
 
 @Serializable
 data class AppRelease(val versionCode: Int, val versionName: String, val url: String, val sha256: String? = null)
