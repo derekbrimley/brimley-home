@@ -306,3 +306,26 @@ fun MagnifierIllustration(modifier: Modifier = Modifier, ink: Color = Ink, paper
         }
     }
 }
+
+// Refresh: a thick ring chasing its own arrowhead, a wedge cut out where it turns.
+// turn spins it (degrees), so it can go round while the sheet is being read.
+@Composable
+fun RefreshIllustration(modifier: Modifier = Modifier, ink: Color = Ink, paper: Color = Paper, turn: Float = 0f) {
+    Canvas(modifier) {
+        inBox {
+            rotate(turn, pivot = Offset(50f, 50f)) {
+                drawCircle(ink, radius = 40f, center = Offset(50f, 50f))
+                drawCircle(paper, radius = 24f, center = Offset(50f, 50f))
+                drawArc(paper, startAngle = -78f, sweepAngle = 52f, useCenter = true, topLeft = Offset(0f, 0f), size = Size(100f, 100f))
+                fun at(deg: Float, r: Float): Offset {
+                    val a = Math.toRadians(deg.toDouble())
+                    return Offset(50f + r * cos(a).toFloat(), 50f + r * sin(a).toFloat())
+                }
+                drawPath(Path().apply {
+                    val inner = at(-80f, 14f); val outer = at(-80f, 50f); val tip = at(-50f, 32f)
+                    moveTo(inner.x, inner.y); lineTo(outer.x, outer.y); lineTo(tip.x, tip.y); close()
+                }, ink)
+            }
+        }
+    }
+}

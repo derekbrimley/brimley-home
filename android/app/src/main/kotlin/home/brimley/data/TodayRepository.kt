@@ -126,6 +126,16 @@ class TodayRepository(
             .onFailure { e -> _state.update { it.copy(loading = false, error = e.message ?: "Couldn't reach home") } }
     }
 
+    // The Watch page's Refresh: re-read the family sheet now. The answer carries the
+    // updated payload, so the shelf changes as soon as it comes back.
+    suspend fun refreshWatch(): Result<WatchRefresh> {
+        if (!api.isConfigured) return Result.failure(ApiException("Not connected"))
+        return runCatching { api.refreshWatch() }.onSuccess { r ->
+            _state.update { it.copy(today = r.today, loading = false, error = null) }
+            writeCache(r.today)
+        }
+    }
+
     fun toggleJob(job: TodayJob) {
         val today = _state.value.today ?: return
         val nowDone = !job.done

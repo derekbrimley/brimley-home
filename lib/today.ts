@@ -59,10 +59,18 @@ export function isDue(have: CatalogRow | undefined, now: number): boolean {
 // never waits on a dozen TMDB calls. The daily cron calls this with no limit.
 // A newly resolved show also gets its episodes looked up, so the tablet knows the
 // same day whether it can offer them; the cron does that itself, so it says no.
-export interface SyncOptions { limit?: number; force?: boolean; errors?: string[]; warmEpisodes?: boolean }
+// The Watch page's Refresh passes concurrency and a deadline so a tap re-checks as
+// many rows as fit in under a minute, the ones not on the shelf first.
+export interface SyncOptions { limit?: number; force?: boolean; errors?: string[]; warmEpisodes?: boolean; concurrency?: number; deadline?: number }
+
+// Rows not on the shelf yet (new, then hidden) come first, then the stalest.
+export function resolveOrder(have: CatalogRow | undefined): [number, number] {
+  if (!have || !have.resolved_at) return [0, 0];
+  return [have.service ? 2 : 1, Date.parse(have.resolved_at) || 0];
+}
 
 export async function syncCatalog(sheet: SheetData, opts: SyncOptions = {}): Promise<CatalogRow[]> {
-  const { limit = MAX_RESOLVES_PER_REQUEST, force = false, errors, warmEpisodes = true } = opts;
+  const { limit = MAX_RESOLVES_PER_REQUEST, force = false, errors, warmEpisodes = true, concurrency = 1, deadline } = opts;
   const existing = new Map((await getCatalogRows()).map((r) => [r.source_key, r]));
   const wanted: { key: string; run: () => Promise<CatalogRow> }[] = [];
 
@@ -103,19 +111,33 @@ export async function syncCatalog(sheet: SheetData, opts: SyncOptions = {}): Pro
     const have = existing.get(w.key);
     return force || isDue(have, Date.now());
   });
-  for (const w of due.slice(0, limit)) {
-    try {
-      const row = await w.run();
-      await upsertCatalogRow(row);
-      existing.set(w.key, row);
-      if (warmEpisodes && row.shelf === "shows" && row.service) {
-        try { await showEpisodes(row); } catch { /* the cron tries again */ }
+  due.sort((a, b) => {
+    const [ga, ta] = resolveOrder(existing.get(a.key));
+    const [gb, tb] = resolveOrder(existing.get(b.key));
+    return ga - gb || ta - tb;
+  });
+  const queue = due.slice(0, limit);
+  const worker = async () => {
+    for (let w = queue.shift(); w; w = queue.shift()) {
+      if (deadline && Date.now() > deadline) return;   // the rest wait for the next pass
+      const before = existing.get(w.key);
+      try {
+        const row = await w.run();
+        await upsertCatalogRow(row);
+        existing.set(w.key, row);
+        // Warm a resolved show's episodes. A forced pass only warms shows that just
+        // landed on a service; the cron re-checks the rest.
+        const warm = row.service && (!force || !before?.service);
+        if (warmEpisodes && row.shelf === "shows" && warm) {
+          try { await showEpisodes(row); } catch { /* the cron tries again */ }
+        }
+      } catch (e) {
+        // leave it unresolved; next request tries again
+        errors?.push(`${w.key}: ${(e as Error).message}`);
       }
-    } catch (e) {
-      // leave it unresolved; next request tries again
-      errors?.push(`${w.key}: ${(e as Error).message}`);
     }
-  }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, concurrency) }, worker));
   // Only rows still in the sheet count.
   const keys = new Set(wanted.map((w) => w.key));
   return [...existing.values()].filter((r) => keys.has(r.source_key));

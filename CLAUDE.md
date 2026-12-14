@@ -65,6 +65,9 @@ The Google Sheet is the master list (`supabase/sheet-template.md`). `lib/catalog
 resolves Watch rows with TMDB (availability) and JustWatch's GraphQL endpoint (title
 link), a few per request and all of them in the daily cron. A title that is not on a
 paid service is simply not returned; nothing is ever flagged for a human.
+The Watch page's round Refresh button (`POST /api/today`, `lib/watchRefresh.ts`) re-reads
+the sheet and re-checks every title now, new and hidden ones first, for up to ~45 s; it
+runs at most once every 2 minutes (`kv.watch_refresh`), so a kid tapping it does no harm.
 
 Shows also have episodes: `GET /api/episodes?id=` (`lib/episodes.ts`) takes each
 episode's link on the show's service from JustWatch and a still from TMDB, cached a

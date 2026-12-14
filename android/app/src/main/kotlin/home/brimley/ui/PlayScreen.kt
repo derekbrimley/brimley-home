@@ -63,7 +63,14 @@ import home.brimley.model.Stories
 import home.brimley.model.StoryCard
 import home.brimley.model.YotoPlayer
 import home.brimley.model.Today
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.CircleShape
 import home.brimley.ui.theme.Ink
 import home.brimley.ui.theme.Paper
 import home.brimley.ui.theme.PaperBright
@@ -108,7 +115,26 @@ fun PlayScreen(
     var storyBusy by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    var refreshing by remember { mutableStateOf(false) }
+    var refreshNote by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+
+    // Re-read the family sheet now instead of waiting for the next sync. Taps while
+    // it runs do nothing, and the server turns away one within two minutes of the last.
+    fun refreshShelf() {
+        if (refreshing) return
+        refreshing = true
+        refreshNote = "Checking the family sheet…"
+        scope.launch {
+            refreshNote = repository.refreshWatch().fold(
+                onSuccess = { r -> if (r.refreshed) "Up to date with the family sheet" else "Just checked. Try again in a couple of minutes" },
+                onFailure = { it.message ?: "Couldn't reach home" },
+            )
+            refreshing = false
+            delay(8_000)
+            if (!refreshing) refreshNote = null
+        }
+    }
 
     // Start something on the TV from the Watch sheet; it stays open with the reason if that fails.
     fun startOnTv(start: suspend () -> Result<Unit>) {
@@ -141,13 +167,16 @@ fun PlayScreen(
             Spacer(Modifier.width(24.dp))
             Column(Modifier.weight(1f)) {
                 Text(tab.title, style = MaterialTheme.typography.headlineLarge, color = Paper)
-                Text(tab.where, style = MaterialTheme.typography.bodySmall, color = Paper)
+                val note = if (tab == PlayTab.Watch) refreshNote else null
+                Text(note ?: tab.where, style = MaterialTheme.typography.bodySmall, color = Paper, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (BuildConfig.DEBUG && tab == PlayTab.Watch) {
                 InkButton("TV test", onClick = onTvDebug, filled = false, onPaper = false)
                 Spacer(Modifier.width(14.dp))
             }
             if (tab == PlayTab.Watch) {
+                RefreshButton(refreshing, onClick = ::refreshShelf)
+                Spacer(Modifier.width(14.dp))
                 SearchButton(searching, onClick = { searching = !searching; query = "" })
             }
         }
@@ -349,6 +378,27 @@ private fun WatchShelves(catalog: List<CatalogItem>, homeMovies: List<HomeMovieS
 
 // In the black band on the Watch page: opens the letter keys, and closes them
 // again (clearing the search) when tapped a second time.
+// A plain round button beside Search: the ring goes round, filled, while the
+// sheet is read. No label, so it doesn't invite kids the way Search does.
+@Composable
+private fun RefreshButton(busy: Boolean, onClick: () -> Unit) {
+    val turn = if (busy) {
+        val spin = rememberInfiniteTransition(label = "refresh")
+        spin.animateFloat(0f, 360f, infiniteRepeatable(tween(1_200, easing = LinearEasing)), label = "turn").value
+    } else 0f
+    Box(
+        Modifier
+            .size(64.dp)
+            .clip(CircleShape)
+            .background(if (busy) Paper else Ink)
+            .border(BorderStroke(Rules.thin, Paper), CircleShape)
+            .clickable(enabled = !busy, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        RefreshIllustration(Modifier.size(34.dp), ink = if (busy) Ink else Paper, paper = if (busy) Paper else Ink, turn = turn)
+    }
+}
+
 @Composable
 private fun SearchButton(searching: Boolean, onClick: () -> Unit) {
     Row(
