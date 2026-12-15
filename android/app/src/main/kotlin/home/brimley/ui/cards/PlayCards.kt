@@ -141,16 +141,19 @@ private fun DownTriangle(modifier: Modifier) {
     }
 }
 
-// Where the music is: "kitchen speaker" when it's on this tablet, the device's
-// name when it's somewhere else. Spotify music gets an outline and a triangle:
-// tap it to move the music (DevicePicker).
+// Where the music is: the Spotify device it's playing on, as the picker names
+// it ("Here (DC-1)" for this tablet, "Living Room TV" for anything else). A
+// Bluetooth speaker paired to the tablet is still the tablet to Spotify, so it
+// reads "Here". Spotify music gets an outline and a triangle: tap it to move
+// the music (DevicePicker).
 @Composable
 private fun WhereLabel(now: Playing?, onPickDevice: () -> Unit) {
     val spotify = now?.target == "kitchen"
     val text = when {
         now == null -> "kitchen quiet"
-        !spotify || now.here || now.device == null -> "kitchen speaker"
-        else -> "on ${now.device}"
+        !spotify || now.device == null -> "Here"
+        now.here -> "Here (${now.device})"
+        else -> now.device
     }
     if (!spotify) {
         Text(text, style = MaterialTheme.typography.labelMedium, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
